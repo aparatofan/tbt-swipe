@@ -393,50 +393,52 @@ class TBTS_Frontend {
 						<div class="tbt-rows" data-role="review-body"></div>
 
 						<div class="tbt-review-foot">
-							<button type="button" class="tbt-btn tbt-btn--primary" data-role="save">
-								<?php esc_html_e( 'Save deck', 'tbt-swipe' ); ?>
-							</button>
 							<button type="button" class="tbt-btn tbt-btn--ghost" data-role="add-row">
 								<?php esc_html_e( '+ Add row', 'tbt-swipe' ); ?>
 							</button>
 							<button type="button" class="tbt-btn tbt-btn--ghost" data-role="start-over">
 								<?php esc_html_e( 'Start over', 'tbt-swipe' ); ?>
 							</button>
-							<p class="tbt-help" data-role="save-status"></p>
 						</div>
 					</div>
 				</div>
 			</section>
 
+			<?php
+			/*
+			 * The last stage follows docs/APPROVE-AND-SHARE-STANDARD.md, with
+			 * Translation Drill as the reference: state line, the action row in
+			 * its fixed order, the status line, then the share panel (published
+			 * decks with a link only). frontend.js sets every text and
+			 * visibility from the deck's saved state; this is the never-saved
+			 * starting point.
+			 */
+			?>
 			<section class="tbt-stage" data-stage="3" data-state="waiting">
 				<div class="tbt-stage-card">
 					<div class="tbt-stage-head">
-						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 3.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Save and share', 'tbt-swipe' ); ?></h2>
-						<p class="tbt-stage-sub"><?php esc_html_e( 'Save the deck. Share the deck with your students.', 'tbt-swipe' ); ?></p>
+						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 3.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Approve and share', 'tbt-swipe' ); ?></h2>
+						<p class="tbt-stage-sub" data-role="state-line"><?php esc_html_e( 'Not saved yet.', 'tbt-swipe' ); ?></p>
 					</div>
 
-					<div data-role="result-wait">
-						<p class="tbt-stage-wait">
-							<?php esc_html_e( 'Your link and QR code appear here once the deck is saved.', 'tbt-swipe' ); ?>
-						</p>
+					<div class="tbt-save-row">
+						<button type="button" class="tbt-btn tbt-btn--ghost" data-role="save-draft"><?php esc_html_e( 'Save draft', 'tbt-swipe' ); ?></button>
+						<a class="tbt-btn tbt-btn--ghost" data-role="preview" href="#" target="_blank" rel="noopener" hidden><?php esc_html_e( 'Preview as a student', 'tbt-swipe' ); ?></a>
+						<button type="button" class="tbt-btn tbt-btn--primary" data-role="save"><?php esc_html_e( 'Approve and publish', 'tbt-swipe' ); ?></button>
+						<button type="button" class="tbt-linkbtn" data-role="unpublish" hidden><?php esc_html_e( 'Back to draft', 'tbt-swipe' ); ?></button>
 					</div>
+					<p class="tbt-saved-msg" data-role="save-status" role="status" aria-live="polite"></p>
 
-					<div class="tbt-saved" data-role="result" hidden>
-						<div class="tbt-saved-qr">
-							<figure class="tbt-qr" data-role="result-qr"></figure>
-						</div>
-						<div>
-							<div class="tbt-deck-title" data-role="result-title"></div>
-							<div class="tbt-deck-meta" data-role="result-meta"></div>
+					<div class="tbt-share" data-role="share" hidden>
+						<figure class="tbt-qr" data-role="result-qr"></figure>
+						<div class="tbt-share-body">
+							<label class="tbt-label" for="tbts-fe-share-url"><?php esc_html_e( 'Student link', 'tbt-swipe' ); ?></label>
 							<div class="tbt-linkrow">
-								<input type="text" class="tbt-input" data-role="result-url" readonly>
+								<input type="text" class="tbt-input tbt-input--mono" id="tbts-fe-share-url" data-role="result-url" readonly>
 								<button type="button" class="tbt-btn tbt-btn--ghost" data-role="copy"><?php esc_html_e( 'Copy link', 'tbt-swipe' ); ?></button>
+								<a class="tbt-btn tbt-btn--ghost tbt-btn--fill" data-role="result-open" href="#" target="_blank" rel="noopener"><?php esc_html_e( 'Open', 'tbt-swipe' ); ?></a>
 							</div>
-							<div class="tbt-saved-actions">
-								<a class="tbt-btn tbt-btn--ghost" data-role="result-open" href="#" target="_blank" rel="noopener">
-									<?php esc_html_e( 'Open deck', 'tbt-swipe' ); ?>
-								</a>
-							</div>
+							<p class="tbt-help"><?php esc_html_e( 'Anyone with the link can practise — no login needed. The link stays the same when you edit the deck later.', 'tbt-swipe' ); ?></p>
 						</div>
 					</div>
 				</div>
@@ -445,9 +447,9 @@ class TBTS_Frontend {
 			<?php
 			// Starting the next deck ends the whole flow rather than Stage 3,
 			// so the button sits centred under the stage instead of inside
-			// its card. It follows the saved panel's visibility.
+			// its card. It follows the share panel's visibility.
 			?>
-			<div class="tbt-reset-row" data-role="reset-row" hidden>
+			<div class="tbt-another-row" data-role="reset-row" hidden>
 				<button type="button" class="tbt-btn tbt-btn--primary" data-role="reset">
 					<?php esc_html_e( 'Create another deck', 'tbt-swipe' ); ?>
 				</button>

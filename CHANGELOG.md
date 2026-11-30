@@ -1,5 +1,19 @@
 # Changelog — TBT Swipe
 
+## 1.19.0 — 30 Nov 2026
+
+Stage 3 is now **Approve and share**, built to the TBT standard (`docs/APPROVE-AND-SHARE-STANDARD.md`) so it looks and behaves like Translation Drill's. Saving moves from Stage 2 into Stage 3, and a deck can now stay a draft.
+
+- **Saving lives in Stage 3.** Save deck leaves Stage 2's foot (+ Add row and Start over stay). Stage 3's action row, in the standard's order: **Save draft** (drafts only) · **Preview as a student** · **Approve and publish**, which reads **Save changes** once live · **Back to draft** (live only, confirms first). The same title, card and class/lesson checks run before any save; the spelling check stays on Generate.
+- **State line and status line.** *Not saved yet.* / *Draft — students cannot open it yet.* / *Published — students with the link can practise.* under the heading; the standard's save messages under the row.
+- **Stage 3 is active as soon as Stage 2 has a card**, so the buttons are reachable. The "Your link and QR code appear here…" placeholder is gone.
+- **Share panel only when published with a link:** QR code on the left; **Student link** with Copy link and **Open** (filled) on one row; the help line "Anyone with the link can practise — no login needed. The link stays the same when you edit the deck later." The deck title, card count and the separate "Open deck" row are gone. Copy link reads *Copied!* for 1.6s. The first publish scrolls the panel into view.
+- **Create another deck** still resets the builder in place, and now shows with the share panel.
+- **Preview a draft.** A new owner-only route, `GET tbt-swipe/v1/manage/preview/{slug}`, serves the caller's own deck in the player's shape, whatever its status. Preview opens the normal deck link with `&preview=1`; only then does the deck page use that route, and anyone but the owner, or a missing deck, gets the page's normal "deck not found". A preview reports nothing to TBT Notes. The public `/set/` route is unchanged and still serves published decks only.
+- **The deck page carries a `wp_rest` nonce for any logged-in user** (`previewNonce`), used only by a preview. It grants nothing by itself; the route checks capability and ownership.
+- **Save draft / Back to draft on the server.** The save endpoint takes an optional `status`; only an explicit `"draft"` saves or moves the deck to draft, anything else publishes as before. A class deck moved back to draft drops out of its class in TBT Notes, which lists published decks only. No schema change (`TBTS_DB_VERSION` stays 1.4).
+- CSS: Drill 1.9.1's rules for the stage (save row, status line, link button, share grid, mono link field, another-row). The `.tbt-saved*`, `.tbt-reset-row` and `.tbt-stage-wait` rules are removed. Pinned `.tbt-btn` / `.tbt-linkbtn` now also honour `[hidden]`.
+
 ## 1.18.0 — 25 Nov 2026
 
 Card style v2, shared with TBT Flashcards 2.5.0: white at every width, light blue front, TBT blue back, phone card 8% smaller with the stack, smaller phone back text, long-text fit.
