@@ -86,7 +86,18 @@
 			renderMessage( i18n.noSet );
 			return;
 		}
-		load( slug );
+		load( slug, isPreview() );
+	}
+
+	/* A teacher's "Preview as a student" link: the deck link plus
+	   &preview=1. Only then does the player ask the owner-only route, which
+	   also serves drafts. A plain deck link behaves exactly as before. */
+	function isPreview() {
+		try {
+			return '1' === new URLSearchParams( window.location.search ).get( 'preview' );
+		} catch ( e ) {
+			return false;
+		}
 	}
 
 	function getSlug() {
@@ -103,13 +114,35 @@
 		return null;
 	}
 
-	function load( slug ) {
-		fetch( cfg.restBase + encodeURIComponent( slug ), {
-			headers: { 'Accept': 'application/json' },
-			cache: 'no-store'
-		} )
+	function load( slug, preview ) {
+		var request;
+
+		if ( preview ) {
+			// A preview is the teacher looking, not a student studying, so
+			// nothing is reported to the progress panel.
+			cfg.activityBase = '';
+
+			// Signed out, not the owner, no such deck: all of it reads as
+			// "not found". A preview never falls back to the public data.
+			if ( ! cfg.previewBase || ! cfg.previewNonce ) {
+				renderMessage( i18n.notFound );
+				return;
+			}
+			request = fetch( cfg.previewBase + encodeURIComponent( slug ), {
+				headers: { 'Accept': 'application/json', 'X-WP-Nonce': cfg.previewNonce },
+				credentials: 'same-origin',
+				cache: 'no-store'
+			} );
+		} else {
+			request = fetch( cfg.restBase + encodeURIComponent( slug ), {
+				headers: { 'Accept': 'application/json' },
+				cache: 'no-store'
+			} );
+		}
+
+		request
 			.then( function ( r ) {
-				if ( r.status === 404 ) {
+				if ( r.status === 404 || ( preview && ! r.ok ) ) {
 					throw { notFound: true };
 				}
 				if ( ! r.ok ) {

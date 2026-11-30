@@ -81,11 +81,6 @@
 .tbt-stage[data-state="waiting"] .tbt-stage-title b { color: var(--tbt-ink-faint); }
 .tbt-stage[data-state="done"] .tbt-stage-title b { color: var(--tbt-green); }
 .tbt-stage-sub { font-size: 17px; color: var(--tbt-ink-soft); margin-top: var(--tbt-s2) !important; }
-.tbt-stage-wait {
-  font-size: 16px; color: var(--tbt-ink-faint);
-  border: 2px dashed var(--tbt-line); border-radius: var(--tbt-r-lg);
-  padding: var(--tbt-s6); text-align: center;
-}
 
 /* ---------- Form ----------
    Fields are pinned for the same reason the buttons are: the theme styles
@@ -327,6 +322,16 @@
   background-color: var(--tbt-blue-deep) !important; border-color: var(--tbt-blue-deep) !important;
   color: #FFFFFF !important;
 }
+.tbt .tbt-linkbtn {
+  display: inline; padding: 0 !important; border: 0 !important; background: none !important;
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--tbt-blue) !important;
+  text-decoration: underline !important; text-underline-offset: 3px; cursor: pointer;
+  min-height: 0 !important; width: auto !important; text-transform: none; letter-spacing: 0;
+}
+.tbt .tbt-linkbtn[disabled] { opacity: .5; cursor: default; }
+/* The display above is pinned, so [hidden] needs the same weight to win:
+   the tokens' :where(.tbt) [hidden] rule is lighter than .tbt .tbt-btn. */
+.tbt .tbt-btn[hidden], .tbt .tbt-linkbtn[hidden] { display: none !important; }
 .tbt .tbt-btn--danger { color: var(--tbt-maroon) !important; }
 .tbt .tbt-btn--danger:hover:not([disabled]) { border-color: var(--tbt-maroon) !important; background-color: #FAF0F0 !important; color: var(--tbt-maroon) !important; }
 /* The Admin Bar button: fixed 250 × 53 so the bar is identical on every tool,
@@ -452,22 +457,30 @@
 .tbt-review-foot { display: flex; align-items: center; gap: var(--tbt-s4); flex-wrap: wrap; margin-top: var(--tbt-s6); }
 .tbt-review-foot .tbt-help { margin-top: 0 !important; }
 
-/* ---------- Save and share ---------- */
-.tbt-saved { display: grid; grid-template-columns: minmax(216px, max-content) minmax(0,1fr); gap: var(--tbt-s6); align-items: center; }
-.tbt-saved-qr { display: flex; flex-direction: column; align-items: center; gap: var(--tbt-s4); }
+/* ---------- Approve and share ----------
+   Translation Drill 1.9.1's rules for this stage, per
+   docs/APPROVE-AND-SHARE-STANDARD.md. Swipe shares Drill's tokens and its
+   .tbt-btn family, so only the stage's own pieces are added here. */
+.tbt-save-row { display: flex; align-items: center; gap: var(--tbt-s3); flex-wrap: wrap; }
+.tbt .tbt-saved-msg { font-size: 15px; color: var(--tbt-green); font-weight: 600; margin-top: var(--tbt-s3) !important; min-height: 1.5em; }
+.tbt-share {
+  display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--tbt-s6); align-items: center;
+  margin-top: var(--tbt-s5); padding-top: var(--tbt-s5); border-top: 2px solid var(--tbt-line-soft);
+}
 .tbt-qr {
   /* margin pinned: it is a <figure>, and a theme figure margin would open an
-     unexplained gap beside the deck details. */
+     unexplained gap beside the link. */
   margin: 0 !important;
   width: 216px; height: 216px; border-radius: var(--tbt-r-lg);
   background-color: var(--tbt-surface); border: 3px solid var(--tbt-blue);
   display: flex; align-items: center; justify-content: center; box-shadow: var(--tbt-shadow-md);
 }
 .tbt-qr canvas, .tbt-qr img, .tbt-qr svg { width: 176px; height: 176px; }
-.tbt-linkrow { display: flex; gap: var(--tbt-s3); margin: var(--tbt-s4) 0 var(--tbt-s5); flex-wrap: wrap; align-items: center; }
-.tbt-linkrow .tbt-input { flex: 1 1 260px; font-family: var(--tbt-mono); font-size: 14px; background-color: var(--tbt-surface); }
-.tbt-saved-actions { display: flex; gap: var(--tbt-s3); flex-wrap: wrap; align-items: center; }
-.tbt-reset-row { display: flex; justify-content: center; margin-bottom: var(--tbt-s7); }
+.tbt-share-body { min-width: 0; }
+.tbt-linkrow { display: flex; gap: var(--tbt-s3); flex-wrap: wrap; align-items: center; }
+.tbt .tbt-linkrow .tbt-input { flex: 1 1 260px; width: auto !important; }
+.tbt .tbt-input--mono { font-family: var(--tbt-mono) !important; font-size: 14px !important; background-color: var(--tbt-surface) !important; }
+.tbt-another-row { display: flex; justify-content: center; margin: var(--tbt-s6) 0 var(--tbt-s7); }
 
 /* ---------- Library ---------- */
 .tbt-section-head { display: flex; align-items: baseline; gap: var(--tbt-s4); margin-bottom: var(--tbt-s5); }
@@ -602,7 +615,7 @@
   .tbt-row-top .tbt-cell { grid-column: 2; }
   .tbt-row-top .tbt-row-x { grid-column: 3; grid-row: 1 / span 3; }
   .tbt-row-ex { grid-template-columns: 30px minmax(0,1fr) 34px; }
-  .tbt-saved { grid-template-columns: 1fr; justify-items: start; }
+  .tbt-share { grid-template-columns: 1fr; justify-items: start; }
   .tbt-stage-title { font-size: 24px; }
   /* The compose grid is one column here, so the six tiles have the full card
      width and can afford to breathe. */
@@ -625,7 +638,7 @@
   .tbt-stack-rail { grid-template-columns: 1fr; }
   .tbt-stack { height: 210px; }
   .tbt-deck-actions { width: 100%; }
-  .tbt .tbt-btn--primary, .tbt .tbt-btn--soft { width: 100% !important; }
+  .tbt .tbt-btn--primary, .tbt .tbt-btn--soft { width: 100% !important; padding-left: var(--tbt-s4) !important; padding-right: var(--tbt-s4) !important; }
   /* The rule above stacks the page's own actions full width. A dialog's two
      buttons are a pair on one line, so they keep their natural width. */
   .tbt .tbt-modal-actions .tbt-btn--primary { width: auto !important; }

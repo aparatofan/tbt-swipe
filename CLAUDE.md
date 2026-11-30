@@ -17,6 +17,7 @@ Keep this file concise. It is loaded at the start of every Claude Code session.
 - WordPress 6.x plugin; PHP 8.0+.
 - Pure PHP + vanilla JavaScript. No jQuery, build system, CDN, Composer, or npm dependency is required by the plugin.
 - Main bootstrap: `tbt-swipe.php`.
+- The last builder stage follows docs/APPROVE-AND-SHARE-STANDARD.md; Drill is the reference.
 - Server-side logic: `includes/`.
 - Frontend/admin assets: `assets/`.
 - Standalone logic tests: `tests/`.

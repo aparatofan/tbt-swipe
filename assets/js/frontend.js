@@ -106,7 +106,7 @@
 		var done = function () {
 			var original = button.textContent;
 			button.textContent = i18n.copied;
-			setTimeout( function () { button.textContent = original; }, 1500 );
+			setTimeout( function () { button.textContent = original; }, 1600 );
 		};
 		var fallback = function () {
 			var field = document.createElement( 'textarea' );
@@ -277,12 +277,13 @@
 		var reviewPanel = role( root, 'review' );
 		var reviewBody = role( root, 'review-body' );
 		var saveBtn = role( root, 'save' );
+		var saveDraftBtn = role( root, 'save-draft' );
+		var previewLink = role( root, 'preview' );
+		var unpublishBtn = role( root, 'unpublish' );
+		var stateLine = role( root, 'state-line' );
 		var saveStatus = role( root, 'save-status' );
-		var resultWait = role( root, 'result-wait' );
-		var resultPanel = role( root, 'result' );
+		var sharePanel = role( root, 'share' );
 		var resetRow = role( root, 'reset-row' );
-		var resultTitle = role( root, 'result-title' );
-		var resultMeta = role( root, 'result-meta' );
 		var resultUrl = role( root, 'result-url' );
 		var resultQr = role( root, 'result-qr' );
 		var resultOpen = role( root, 'result-open' );
@@ -295,9 +296,11 @@
 		// deck's class alone instead of detaching it from a class the teacher
 		// was never given the chance to see.
 		var classUnavailable = false;
-		// The create label, kept so leaving edit mode can put it back rather
-		// than hardcoding a string the template owns.
-		var saveLabel = saveBtn ? saveBtn.textContent : '';
+		// The saved deck's status ('' before the first save, then 'draft' or
+		// 'published') and its student link ('' without a deck page). The
+		// whole of Stage 3 is drawn from these two by refreshApprove().
+		var deckStatus = '';
+		var deckUrl = '';
 		// The generate label, kept for the same reason: the spelling check
 		// borrows the button while it runs and has to give it back.
 		var generateLabel = generateBtn ? generateBtn.textContent : '';
@@ -323,12 +326,97 @@
 		 * height and nothing under the teacher's cursor moves.
 		 * ------------------------------------------------------------ */
 
-		/* "Create another deck" sits under Stage 3 rather than inside the saved
-		   panel, so its row has to follow that panel's visibility by hand. */
-		function showResult( on ) {
-			resultPanel.hidden = ! on;
+		/**
+		 * Bring Stage 3 in line with the saved state, per
+		 * docs/APPROVE-AND-SHARE-STANDARD.md §2: the state line, which of the
+		 * four actions show, the publish button's label, Preview's target,
+		 * and — published with a link only — the share panel and "Create
+		 * another deck" below the stage.
+		 *
+		 * @return {boolean} Whether the share panel is showing.
+		 */
+		function refreshApprove() {
+			var saved = !! editingId && '' !== deckStatus;
+			var published = saved && 'published' === deckStatus;
+			var live = published && '' !== deckUrl;
+
+			if ( stateLine ) {
+				stateLine.textContent = ! saved ? i18n.stateNew : ( published ? i18n.statePublished : i18n.stateDraft );
+			}
+			if ( saveDraftBtn ) {
+				saveDraftBtn.hidden = published;
+			}
+			if ( previewLink ) {
+				// A draft is only playable through the owner-only preview;
+				// a published deck previews as the very link students get.
+				var target = deckUrl ? ( published ? deckUrl : previewHref( deckUrl ) ) : '';
+				previewLink.hidden = ! saved || ! target;
+				previewLink.href = target || '#';
+			}
+			if ( saveBtn ) {
+				saveBtn.textContent = published ? i18n.saveChanges : i18n.approvePublish;
+			}
+			if ( unpublishBtn ) {
+				unpublishBtn.hidden = ! published;
+			}
+			// Discard is for drafts alone: deleting a published deck lives in
+			// the library, where the row it removes is in view.
+			if ( discardBtn ) {
+				discardBtn.hidden = ! ( saved && ! published && libraryUrl );
+			}
+
+			if ( live ) {
+				resultUrl.value = deckUrl;
+				renderQr( resultQr, deckUrl );
+				if ( resultOpen ) {
+					resultOpen.href = deckUrl;
+				}
+			}
+			sharePanel.hidden = ! live;
 			if ( resetRow ) {
-				resetRow.hidden = ! on;
+				resetRow.hidden = ! live;
+			}
+			syncStage3();
+			return live;
+		}
+
+		/** The deck link with &preview=1, which deck.js sends to the owner-only route. */
+		function previewHref( url ) {
+			try {
+				var u = new URL( url, window.location.href );
+				u.searchParams.set( 'preview', '1' );
+				return u.toString();
+			} catch ( e ) {
+				return '';
+			}
+		}
+
+		/* Stage 3 holds the save buttons, so it is never "waiting" once there
+		   is a card to save. */
+		function syncStage3() {
+			var stage = root.querySelector( '[data-stage="3"]' );
+			if ( ! stage ) {
+				return;
+			}
+			var hasCards = ! reviewPanel.hidden && reviewBody.children.length > 0;
+			stage.setAttribute( 'data-state', hasCards ? ( 'published' === deckStatus ? 'done' : 'active' ) : 'waiting' );
+		}
+
+		function setBusy( busy ) {
+			[ saveDraftBtn, saveBtn, unpublishBtn ].forEach( function ( button ) {
+				if ( button ) {
+					button.disabled = busy;
+				}
+			} );
+			// An <a> cannot be disabled, so it is taken out of reach instead.
+			if ( previewLink ) {
+				if ( busy ) {
+					previewLink.setAttribute( 'aria-disabled', 'true' );
+					previewLink.style.pointerEvents = 'none';
+				} else {
+					previewLink.removeAttribute( 'aria-disabled' );
+					previewLink.style.pointerEvents = '';
+				}
 			}
 		}
 
@@ -449,6 +537,7 @@
 					stage.setAttribute( 'data-state', state );
 				}
 			} );
+			syncStage3();
 		}
 
 		/*
@@ -903,7 +992,6 @@
 				}
 				( data.cards || [] ).forEach( addRow );
 				reviewPanel.hidden = false;
-				showResult( false );
 				// Rows built inside a hidden panel all measure zero, so the
 				// example fields only get their true height once it is shown.
 				growAll();
@@ -952,6 +1040,8 @@
 					label.textContent = ( index + 1 < 10 ? '0' : '' ) + ( index + 1 );
 				}
 			} );
+			// Removing the last row leaves nothing to save.
+			syncStage3();
 		}
 
 		/* Every generated field is editable — this is the teacher's only
@@ -1039,7 +1129,17 @@
 			return cards;
 		}
 
-		saveBtn.addEventListener( 'click', function () {
+		/**
+		 * Save the deck as a draft or published.
+		 *
+		 * Every check that ran before a save still runs, whichever button
+		 * asked: title and cards here, class and lesson on the server. A draft
+		 * save of a published deck is Back to draft — Save draft itself is
+		 * hidden while the deck is live.
+		 *
+		 * @param {string} status 'draft' or 'published'.
+		 */
+		function save( status ) {
 			clearError( root );
 
 			var title = titleInput.value.trim();
@@ -1055,7 +1155,9 @@
 				return;
 			}
 
-			saveBtn.disabled = true;
+			var wasPublished = !! editingId && 'published' === deckStatus;
+
+			setBusy( true );
 			saveStatus.textContent = i18n.saving;
 
 			var open = 'open' === currentDeckType();
@@ -1065,7 +1167,8 @@
 				level: currentLevel(),
 				english_type: currentType(),
 				front_face: currentFrontFace(),
-				cards: cards
+				cards: cards,
+				status: status
 			};
 
 			// Omitted, not emptied: the server leaves a column it was sent
@@ -1084,8 +1187,7 @@
 				method: 'POST',
 				body: body
 			} ).then( function ( data ) {
-				saveBtn.disabled = false;
-				saveStatus.textContent = '';
+				setBusy( false );
 
 				if ( data.updated ) {
 					refreshDeckRow( data.id, {
@@ -1103,48 +1205,46 @@
 				// teacher with a builder that can only make a second deck.
 				// "Create another deck" is what leaves.
 				enterEditMode( data.id, title );
-				// Saved decks are published; Discard is for drafts alone.
-				if ( discardBtn ) {
-					discardBtn.hidden = true;
-				}
-				// The cards and the Save changes button stay in view.
+				deckStatus = 'draft' === data.status ? 'draft' : 'published';
+				deckUrl = data.deckUrl || '';
+				// The cards stay in view.
 				reviewPanel.hidden = false;
 
-				if ( resultTitle ) {
-					resultTitle.textContent = title;
-				}
-				if ( resultMeta ) {
-					resultMeta.textContent = cards.length + ' ' + pluralCard( cards.length );
-				}
+				var published = 'published' === deckStatus;
+				saveStatus.textContent = ! published
+					? i18n.savedDraft
+					: ( wasPublished ? i18n.savedLive : i18n.savedPublished );
 
-				if ( data.deckUrl ) {
-					resultUrl.value = data.deckUrl;
-					resultUrl.hidden = false;
-					renderQr( resultQr, data.deckUrl );
-					if ( resultOpen ) {
-						resultOpen.href = data.deckUrl;
-						resultOpen.hidden = false;
-					}
-				} else {
-					resultUrl.hidden = true;
-					if ( resultOpen ) {
-						resultOpen.hidden = true;
-					}
+				if ( published && ! deckUrl ) {
 					showError( root, i18n.noDeckPage );
 				}
 
-				if ( resultWait ) {
-					resultWait.hidden = true;
-				}
-				showResult( true );
 				setStages( 'done', 'done', 'active' );
-				resultPanel.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+				if ( refreshApprove() && published && ! wasPublished ) {
+					sharePanel.scrollIntoView( { behavior: 'smooth', block: 'center' } );
+				}
 			} ).catch( function ( error ) {
-				saveBtn.disabled = false;
+				setBusy( false );
 				saveStatus.textContent = '';
 				showError( root, error.message );
 			} );
+		}
+
+		saveBtn.addEventListener( 'click', function () {
+			save( 'published' );
 		} );
+		if ( saveDraftBtn ) {
+			saveDraftBtn.addEventListener( 'click', function () {
+				save( 'draft' );
+			} );
+		}
+		if ( unpublishBtn ) {
+			unpublishBtn.addEventListener( 'click', function () {
+				if ( window.confirm( i18n.confirmUnpublish ) ) {
+					save( 'draft' );
+				}
+			} );
+		}
 
 		var addRowBtn = role( root, 'add-row' );
 		if ( addRowBtn ) {
@@ -1177,10 +1277,10 @@
 			hideSpellcheck();
 			reviewBody.innerHTML = '';
 			reviewPanel.hidden = true;
-			showResult( false );
-			if ( resultWait ) {
-				resultWait.hidden = false;
-			}
+			deckStatus = '';
+			deckUrl = '';
+			saveStatus.textContent = '';
+			refreshApprove();
 			// A new deck starts from the defaults, not from the last deck's
 			// answers: a class deck showing its term first.
 			setDeckType( 'class' );
@@ -1235,9 +1335,6 @@
 			if ( editingBanner ) {
 				editingBanner.hidden = false;
 			}
-			if ( saveBtn ) {
-				saveBtn.textContent = i18n.saveChanges || saveLabel;
-			}
 		}
 
 		function leaveEditMode() {
@@ -1252,9 +1349,6 @@
 			if ( discardBtn ) {
 				discardBtn.hidden = true;
 				discardBtn.disabled = false;
-			}
-			if ( saveBtn ) {
-				saveBtn.textContent = saveLabel;
 			}
 			// Drop the parameter so a reload does not reopen an edit the
 			// teacher has already finished or abandoned.
@@ -1333,10 +1427,8 @@
 				// does next is compose and generate.
 				var hasCards = !! ( data.cards && data.cards.length );
 				reviewPanel.hidden = ! hasCards;
-				showResult( false );
-				if ( resultWait ) {
-					resultWait.hidden = false;
-				}
+				deckStatus = 'published' === data.status ? 'published' : 'draft';
+				deckUrl = data.deckUrl || '';
 				if ( hasCards ) {
 					// Rows built inside a hidden panel all measure zero, so
 					// the example fields only get their true height once it
@@ -1344,13 +1436,8 @@
 					growAll();
 				}
 
-				// Discard is for drafts alone: deleting a published deck lives
-				// in the library, where the row it removes is in view.
-				if ( discardBtn && libraryUrl && 'published' !== data.status ) {
-					discardBtn.hidden = false;
-				}
-
 				setStages( 'active', 'active', 'waiting' );
+				refreshApprove();
 			} ).catch( function ( error ) {
 				clearEditParam();
 				showError( root, error.message );

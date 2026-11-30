@@ -119,7 +119,8 @@ class TBTS_Manage_Rest {
 
 		// A title-only draft, for the library's create modal. Its own route
 		// rather than a flag on the one above: that path requires cards and
-		// publishes what it saves, and both guards have to stay that way.
+		// publishes unless explicitly asked for a draft, and both guards have
+		// to stay that way.
 		// 'draft' cannot collide with the id route below, which matches
 		// digits only.
 		register_rest_route(
@@ -133,6 +134,27 @@ class TBTS_Manage_Rest {
 					'title' => array(
 						'required' => true,
 						'type'     => 'string',
+					),
+				),
+			)
+		);
+
+		// The deck player's preview of one of the caller's own decks, draft
+		// or published, by its slug. Owner-only and on this namespace on
+		// purpose: the public /set/ route stays published-only. Reached only
+		// from a deck link carrying &preview=1.
+		register_rest_route(
+			self::NS,
+			'/manage/preview/(?P<slug>[A-Za-z0-9]{12})',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => array( $this, 'can_manage' ),
+				'callback'            => array( $this, 'preview_set' ),
+				'args'                => array(
+					'slug' => array(
+						'validate_callback' => function ( $value ) {
+							return (bool) preg_match( '/^[A-Za-z0-9]{12}$/', $value );
+						},
 					),
 				),
 			)
@@ -369,6 +391,27 @@ class TBTS_Manage_Rest {
 	}
 
 	/**
+	 * One of the current user's own decks, in the player's shape, whatever
+	 * its status. Anyone else's deck, or none, is the same 404 the public
+	 * route gives, so the preview link reveals nothing a student link would
+	 * not.
+	 */
+	public function preview_set( WP_REST_Request $request ) {
+		TBTS_Rest::no_cache_headers();
+
+		$set = TBTS_DB::get_set_by_slug( (string) $request->get_param( 'slug' ) );
+		if ( ! $set || (int) $set->owner_id !== get_current_user_id() ) {
+			return new WP_Error(
+				'tbts_not_found',
+				__( 'Deck not found.', 'tbt-swipe' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		return rest_ensure_response( TBTS_Rest::deck_payload( $set ) );
+	}
+
+	/**
 	 * Create an empty deck from a title alone.
 	 *
 	 * The create modal asks for nothing else: the deck is named here and
@@ -413,8 +456,9 @@ class TBTS_Manage_Rest {
 	}
 
 	/**
-	 * Save a reviewed set and its cards. Frontend sets are published straight
-	 * away: the slug URL and QR code shown on save have to work immediately.
+	 * Save a reviewed set and its cards. Published unless the request
+	 * explicitly asks for a draft (Save draft, Back to draft): the slug URL and
+	 * QR code shown on publish have to work immediately.
 	 */
 	public function create_set( WP_REST_Request $request ) {
 		return $this->save_set( $request, 0 );
@@ -505,7 +549,11 @@ class TBTS_Manage_Rest {
 		$extra['deck_type']  = $deck_type;
 		$extra['front_face'] = TBTS_DB::normalise_front_face( $request->get_param( 'front_face' ) );
 
-		$saved_id = TBTS_DB::save_set( $set_id, $title, 'published', $cards, $extra );
+		// Only an explicit "draft" keeps or moves the deck out of view. A
+		// request that says nothing publishes, as every save did before 1.19.0.
+		$status = 'draft' === sanitize_key( (string) $request->get_param( 'status' ) ) ? 'draft' : 'published';
+
+		$saved_id = TBTS_DB::save_set( $set_id, $title, $status, $cards, $extra );
 		if ( is_wp_error( $saved_id ) ) {
 			return $saved_id;
 		}
@@ -523,6 +571,7 @@ class TBTS_Manage_Rest {
 			array(
 				'id'      => (int) $set->id,
 				'title'   => $set->title,
+				'status'  => (string) $set->status,
 				'deckUrl' => TBTS_DB::deck_url( $set ),
 				'cards'   => count( $cards ),
 				'updated' => (bool) $set_id,

@@ -39,7 +39,7 @@ class TBTS_Rest {
 		$slug = $request->get_param( 'slug' );
 		$set  = TBTS_DB::get_set_by_slug( $slug );
 
-		$this->no_cache_headers();
+		self::no_cache_headers();
 
 		if ( ! $set || 'published' !== $set->status ) {
 			return new WP_Error(
@@ -49,6 +49,18 @@ class TBTS_Rest {
 			);
 		}
 
+		return rest_ensure_response( self::deck_payload( $set ) );
+	}
+
+	/**
+	 * The deck as the player reads it. Shared with the owner-only preview
+	 * route in TBTS_Manage_Rest, so a previewed draft plays exactly as it will
+	 * once published.
+	 *
+	 * @param object $set Set row.
+	 * @return array
+	 */
+	public static function deck_payload( $set ) {
 		$cards = array();
 		foreach ( TBTS_DB::get_cards( $set->id ) as $card ) {
 			$cards[] = array(
@@ -59,27 +71,25 @@ class TBTS_Rest {
 			);
 		}
 
-		return rest_ensure_response(
-			array(
-				'title' => $set->title,
-				// Which face the player deals first. A deck setting, not a URL
-				// parameter, so a link or QR code shared last term reflects
-				// whatever the deck says today.
-				'front_face' => TBTS_DB::normalise_front_face( $set->front_face ),
-				'cards' => $cards,
-				// This response is fetched with cache: 'no-store', so it is
-				// the one channel guaranteed to reflect the server's true
-				// state. The player compares it against the version baked
-				// into the page it was served from.
-				'plugin_version' => TBTS_VERSION,
-			)
+		return array(
+			'title' => $set->title,
+			// Which face the player deals first. A deck setting, not a URL
+			// parameter, so a link or QR code shared last term reflects
+			// whatever the deck says today.
+			'front_face' => TBTS_DB::normalise_front_face( $set->front_face ),
+			'cards' => $cards,
+			// This response is fetched with cache: 'no-store', so it is
+			// the one channel guaranteed to reflect the server's true
+			// state. The player compares it against the version baked
+			// into the page it was served from.
+			'plugin_version' => TBTS_VERSION,
 		);
 	}
 
 	/**
 	 * Defeat LiteSpeed and other page/edge caches for this route.
 	 */
-	private function no_cache_headers() {
+	public static function no_cache_headers() {
 		if ( headers_sent() ) {
 			return;
 		}

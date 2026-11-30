@@ -149,6 +149,15 @@ class TBTS_Shortcode {
 					'generating'    => __( 'Generating cards — this can take up to 30 seconds.', 'tbt-swipe' ),
 					'saving'        => __( 'Saving…', 'tbt-swipe' ),
 					'saveChanges'   => __( 'Save changes', 'tbt-swipe' ),
+					// Stage 3, "Approve and share" (docs/APPROVE-AND-SHARE-STANDARD.md).
+					'approvePublish' => __( 'Approve and publish', 'tbt-swipe' ),
+					'stateNew'       => __( 'Not saved yet.', 'tbt-swipe' ),
+					'stateDraft'     => __( 'Draft — students cannot open it yet.', 'tbt-swipe' ),
+					'statePublished' => __( 'Published — students with the link can practise.', 'tbt-swipe' ),
+					'savedDraft'     => __( 'Draft saved.', 'tbt-swipe' ),
+					'savedPublished' => __( 'Published. Share the link or the QR code with your students.', 'tbt-swipe' ),
+					'savedLive'      => __( 'Saved. Students see the changes straight away.', 'tbt-swipe' ),
+					'confirmUnpublish' => __( 'Move this deck back to drafts? Students will no longer be able to open it.', 'tbt-swipe' ),
 					'noCards'       => __( 'Nothing to save yet — generate cards first.', 'tbt-swipe' ),
 					'copied'        => __( 'Copied!', 'tbt-swipe' ),
 					'confirmDelete' => __( 'Delete this deck and all of its cards? This cannot be undone.', 'tbt-swipe' ),
@@ -298,10 +307,24 @@ class TBTS_Shortcode {
 			);
 		}
 
+		/*
+		 * The owner-only preview route, for a deck link opened with
+		 * &preview=1. A standard wp_rest nonce for whoever is signed in; it
+		 * grants nothing by itself — the route checks capability and
+		 * ownership. Without &preview=1, deck.js never uses either key.
+		 */
+		$preview = array();
+		if ( is_user_logged_in() ) {
+			$preview = array(
+				'previewBase'  => esc_url_raw( rest_url( TBTS_Manage_Rest::NS . '/manage/preview/' ) ),
+				'previewNonce' => wp_create_nonce( 'wp_rest' ),
+			);
+		}
+
 		wp_localize_script(
 			'tbts-deck',
 			'tbtsDeck',
-			$activity + array(
+			$activity + $preview + array(
 				'restBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/set/' ) ),
 				'learnerName' => $name,
 				'logo'     => esc_url_raw( TBTS_URL . 'assets/img/tbt-logo.png' ),
