@@ -14,6 +14,88 @@ class TBTS_API {
 	const DEFAULT_MODEL = 'gpt-4o-mini';
 
 	/**
+	 * Seconds to wait for OpenAI. A 20-card deck on a reasoning model can
+	 * take well over a minute; the old 60s limit cut those calls off while
+	 * OpenAI still billed them (1.19.1).
+	 */
+	const TIMEOUT = 150;
+
+	/**
+	 * Send one prompt to Chat Completions.
+	 *
+	 * Reasoning models (gpt-5*, o1/o3/o4…) think at "medium" effort unless
+	 * told otherwise, which is what made gpt-5.6-luna too slow for a full
+	 * deck. Cards and a spelling check need little reasoning, so "low" is
+	 * asked for. A model that rejects the parameter gets one retry without
+	 * it, so a model choice never breaks generation.
+	 *
+	 * @param string $api_key    OpenAI key.
+	 * @param string $model      Model id from settings.
+	 * @param string $prompt     The single user message.
+	 * @param int    $max_tokens max_completion_tokens.
+	 * @return array|WP_Error    wp_remote_post() result.
+	 */
+	private static function post( $api_key, $model, $prompt, $max_tokens ) {
+		$payload = array(
+			'model'                 => $model,
+			'max_completion_tokens' => (int) $max_tokens,
+			'messages'              => array(
+				array(
+					'role'    => 'user',
+					'content' => $prompt,
+				),
+			),
+		);
+
+		$reasoning = self::is_reasoning_model( $model );
+		if ( $reasoning ) {
+			$payload['reasoning_effort'] = 'low';
+		}
+
+		$response = self::send( $api_key, $payload );
+
+		if ( $reasoning && ! is_wp_error( $response ) && 400 === wp_remote_retrieve_response_code( $response )
+			&& false !== stripos( wp_remote_retrieve_body( $response ), 'reasoning' ) ) {
+			unset( $payload['reasoning_effort'] );
+			$response = self::send( $api_key, $payload );
+		}
+
+		return $response;
+	}
+
+	/**
+	 * @return array|WP_Error
+	 */
+	private static function send( $api_key, array $payload ) {
+		return wp_remote_post(
+			self::ENDPOINT,
+			array(
+				'timeout' => self::TIMEOUT,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $api_key,
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => wp_json_encode( $payload ),
+			)
+		);
+	}
+
+	/**
+	 * gpt-5 family and the o-series reason; gpt-4o, gpt-4.1 and the
+	 * "-chat" variants do not and would reject reasoning_effort.
+	 *
+	 * @param string $model Model id.
+	 * @return bool
+	 */
+	public static function is_reasoning_model( $model ) {
+		$model = strtolower( trim( (string) $model ) );
+		if ( false !== strpos( $model, '-chat' ) ) {
+			return false;
+		}
+		return (bool) preg_match( '/^(gpt-5|o[1-9])/', $model );
+	}
+
+	/**
 	 * Generate card data for a batch of terms in one API call.
 	 *
 	 * @param string[] $terms Sanitised English terms, one per card.
@@ -39,28 +121,7 @@ class TBTS_API {
 		$model  = get_option( 'tbts_model', self::DEFAULT_MODEL );
 		$prompt = self::build_prompt( $terms, $level, $type, $profile );
 
-		$response = wp_remote_post(
-			self::ENDPOINT,
-			array(
-				'timeout' => 60,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $api_key,
-					'Content-Type'  => 'application/json',
-				),
-				'body'    => wp_json_encode(
-					array(
-						'model'                 => $model,
-						'max_completion_tokens' => 8192,
-						'messages'              => array(
-							array(
-								'role'    => 'user',
-								'content' => $prompt,
-							),
-						),
-					)
-				),
-			)
-		);
+		$response = self::post( $api_key, $model, $prompt, 8192 );
 
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error(
@@ -221,30 +282,9 @@ class TBTS_API {
 		$model  = get_option( 'tbts_model', self::DEFAULT_MODEL );
 		$prompt = self::build_check_prompt( $terms );
 
-		$response = wp_remote_post(
-			self::ENDPOINT,
-			array(
-				'timeout' => 60,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $api_key,
-					'Content-Type'  => 'application/json',
-				),
-				'body'    => wp_json_encode(
-					array(
-						'model'                 => $model,
-						// A list of indices and single words. Nothing like the
-						// budget a full generation needs.
-						'max_completion_tokens' => 1024,
-						'messages'              => array(
-							array(
-								'role'    => 'user',
-								'content' => $prompt,
-							),
-						),
-					)
-				),
-			)
-		);
+		// A list of indices and single words. Nothing like the budget a full
+		// generation needs.
+		$response = self::post( $api_key, $model, $prompt, 1024 );
 
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error(

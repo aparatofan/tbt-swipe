@@ -71,7 +71,12 @@
 			return { code: code, message: i18n.quota };
 		}
 		if ( 'tbts_api_error' === code ) {
-			return { code: code, message: i18n.apiError };
+			return {
+				code: code,
+				message: cfg.showErrorDetail && data && data.message
+					? i18n.apiError + ' (' + data.message + ')'
+					: i18n.apiError
+			};
 		}
 		// Server-side messages are already user-facing English and safe to show.
 		return { code: code, message: ( data && data.message ) || i18n.networkError };
