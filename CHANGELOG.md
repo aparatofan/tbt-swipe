@@ -1,5 +1,15 @@
 # Changelog — TBT Swipe
 
+## 1.19.1 — 3 Dec 2026
+
+Fix: "Couldn't generate the cards" on every deck of more than a few words.
+
+- **Cause:** the model set in Settings, `gpt-5.6-luna`, is a reasoning model. At its default effort a 15-word deck took over 60 seconds, and Swipe gave up at 60 (`cURL error 28`) while OpenAI still billed the call. A 2-word deck took 13 seconds, so short tests passed.
+- **Reasoning models now get `reasoning_effort: "low"`** (gpt-5 family and o-series, not `-chat` variants) for both generation and the spelling check. If a model rejects the parameter, the call is retried once without it.
+- **Timeout 60s → 150s** (`TBTS_API::TIMEOUT`).
+- **Administrators see the real reason** after "Couldn't generate the cards. Try again." (timeout, model, key…). Teachers still see only the friendly message.
+- The generating line now reads "this can take up to a minute".
+
 ## 1.19.0 — 30 Nov 2026
 
 Stage 3 is now **Approve and share**, built to the TBT standard (`docs/APPROVE-AND-SHARE-STANDARD.md`) so it looks and behaves like Translation Drill's. Saving moves from Stage 2 into Stage 3, and a deck can now stay a draft.

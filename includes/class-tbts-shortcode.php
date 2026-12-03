@@ -121,6 +121,9 @@ class TBTS_Shortcode {
 				'restBase' => esc_url_raw( rest_url( TBTS_Manage_Rest::NS . '/manage/' ) ),
 				'nonce'    => wp_create_nonce( 'wp_rest' ),
 				'maxTerms' => (int) $max_terms,
+				// Administrators see why a generation failed (timeout, model,
+				// key) after the friendly message. Teachers see the message only.
+				'showErrorDetail' => current_user_can( 'manage_options' ),
 				'i18n'     => array(
 					'cardOne'       => __( 'card', 'tbt-swipe' ),
 					'cardMany'      => __( 'cards', 'tbt-swipe' ),
@@ -146,7 +149,7 @@ class TBTS_Shortcode {
 					),
 					'noTerms'       => __( 'Add at least one word.', 'tbt-swipe' ),
 					'needTitle'     => __( 'Give the deck a title.', 'tbt-swipe' ),
-					'generating'    => __( 'Generating cards — this can take up to 30 seconds.', 'tbt-swipe' ),
+					'generating'    => __( 'Generating cards — this can take up to a minute.', 'tbt-swipe' ),
 					'saving'        => __( 'Saving…', 'tbt-swipe' ),
 					'saveChanges'   => __( 'Save changes', 'tbt-swipe' ),
 					// Stage 3, "Approve and share" (docs/APPROVE-AND-SHARE-STANDARD.md).
