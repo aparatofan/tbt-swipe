@@ -21,6 +21,52 @@ class TBTS_API {
 	const TIMEOUT = 150;
 
 	/**
+	 * TBT Hub 1.7.0+ holds a key for Swipe (TBT → AI Keys). Then every call
+	 * goes through Hub: its own key, its model, the Anthropic backup and the
+	 * spend log. Without Hub or without that key, the old path below runs
+	 * unchanged (1.20.0).
+	 *
+	 * @return bool
+	 */
+	public static function uses_hub() {
+		return class_exists( 'TBT_AI' ) && TBT_AI::has_key( 'swipe' );
+	}
+
+	/**
+	 * One prompt through TBT_AI, returned in the Chat Completions shape the
+	 * parsers already read, so parsing stays identical on both paths.
+	 *
+	 * @param string $prompt     The single user message.
+	 * @param int    $max_tokens Output budget.
+	 * @return array|WP_Error
+	 */
+	private static function hub_body( $prompt, $max_tokens ) {
+		$result = TBT_AI::text(
+			'swipe',
+			array(
+				'user'          => $prompt,
+				'max_tokens'    => (int) $max_tokens,
+				'timeout'       => self::TIMEOUT,
+				'reasoning'     => 'low',
+				// Used only when the Swipe row in AI Keys has no model.
+				'default_model' => get_option( 'tbts_model', self::DEFAULT_MODEL ),
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return new WP_Error( 'tbts_api_error', sanitize_text_field( $result->get_error_message() ) );
+		}
+
+		return array(
+			'choices' => array(
+				array(
+					'message' => array( 'content' => (string) $result['text'] ),
+				),
+			),
+		);
+	}
+
+	/**
 	 * Send one prompt to Chat Completions.
 	 *
 	 * Reasoning models (gpt-5*, o1/o3/o4…) think at "medium" effort unless
@@ -110,6 +156,11 @@ class TBTS_API {
 	 * @return array|WP_Error List of ['term','ipa','translation','example'] in input order.
 	 */
 	public static function generate( array $terms, $level = TBTS_Levels::DEFAULT_BAND, $type = TBTS_Register::DEFAULT_TYPE, $profile = '' ) {
+		if ( self::uses_hub() ) {
+			$body = self::hub_body( self::build_prompt( $terms, $level, $type, $profile ), 8192 );
+			return is_wp_error( $body ) ? $body : self::parse_response( $body, $terms );
+		}
+
 		$api_key = get_option( 'tbts_api_key', '' );
 		if ( '' === $api_key ) {
 			return new WP_Error(
@@ -271,6 +322,11 @@ class TBTS_API {
 	 * @return array|WP_Error List of ['index' => int, 'suggestion' => string].
 	 */
 	public static function check_terms( array $terms ) {
+		if ( self::uses_hub() ) {
+			$body = self::hub_body( self::build_check_prompt( $terms ), 1024 );
+			return is_wp_error( $body ) ? $body : self::parse_check_response( $body, $terms );
+		}
+
 		$api_key = get_option( 'tbts_api_key', '' );
 		if ( '' === $api_key ) {
 			return new WP_Error(

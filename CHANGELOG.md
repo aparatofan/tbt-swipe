@@ -1,5 +1,15 @@
 # Changelog — TBT Swipe
 
+## 1.20.0 — 3 Dec 2026
+
+Swipe uses **TBT → AI Keys** (TBT Hub 1.7.0) when a key is saved in its row there.
+
+- Generation and the spelling check go through `TBT_AI::text( 'swipe', … )`: Swipe's own OpenAI key and model from AI Keys, the Anthropic backup when OpenAI fails, and every call counted in AI Keys → Spend.
+- Same prompts, same parsing, same 150 s timeout and low reasoning effort. Model: the AI Keys row, else Swipe → Settings → Model.
+- Without Hub, or with no Swipe key in AI Keys, nothing changes: the old key and code path run as in 1.19.1.
+- Swipe → Settings shows a note when AI Keys is in charge; the old key and model stay as a fallback.
+- Translation Drill and Dictionary still fall back to Swipe's **old** key and model until they move to AI Keys themselves.
+
 ## 1.19.1 — 3 Dec 2026
 
 Fix: "Couldn't generate the cards" on every deck of more than a few words.
