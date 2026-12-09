@@ -234,11 +234,11 @@ class TBTS_Levels {
 	 * @param int    $count How many items this generation covers. Only Mix reads
 	 *                      it, and only to state the split as a number: left to
 	 *                      itself the model returns 8/2 as readily as 5/5.
-	 * @param string $profile Optional profile note for a one-to-one class, used
-	 *                      to choose the contexts the PROFILE sentences are set
-	 *                      in. Empty — the only value a group, or a deck
-	 *                      attached to no class, ever produces — leaves out the
-	 *                      PROFILE group and the learner context.
+	 * @param string $profile Optional profile note for the class (its own, or
+	 *                      its one student's), used to choose the contexts the
+	 *                      PROFILE sentences are set in. Empty — a class with
+	 *                      no profile, or a deck attached to no class — leaves
+	 *                      out the PROFILE group and the learner context.
 	 * @return string
 	 */
 	public static function prompt_block( $band, $type = TBTS_Register::DEFAULT_TYPE, $count = 1, $profile = '' ) {
@@ -308,10 +308,10 @@ class TBTS_Levels {
 		// act on.
 		$context = '';
 		if ( '' !== $profile && 'business' !== $type ) {
-			$context = "\nLearner context for the PROFILE sentences — this is one adult learner, described by their teacher:\n"
+			$context = "\nLearner context for the PROFILE sentences — this describes the learner or the class, written by their teacher:\n"
 				. "\"{$profile}\"\n"
 				. "- Use this to choose WHERE the PROFILE sentences are set: the interests, places, works, "
-				. "people and situations this learner cares about. If they like films, a PROFILE sentence can "
+				. "people and situations that the learner or the class cares about. If they like films, a PROFILE sentence can "
 				. "be about a film, a director, an actor, a scene or a film location.\n"
 				. "- Do NOT describe the learner, do NOT write about them, and do NOT address them. Never use \"you\".\n"
 				. "- Spread the PROFILE sentences across different details of the description; do not use the "
@@ -405,22 +405,55 @@ class TBTS_Levels {
 	/**
 	 * The profile note to shape examples with for a class, or ''.
 	 *
-	 * One-to-one only. A class with two or more students returns '' — several
-	 * students have several lives, and a merged profile describes nobody.
-	 *
-	 * Every unknown returns '': TBT Students inactive, Notes inactive, an empty
-	 * class, a student with no profile written. The deck then generates exactly
-	 * as it did before this feature existed.
+	 * The rule: the class's own profile when one is written; otherwise, in a
+	 * class with exactly one student, that student's; otherwise ''. Every
+	 * unknown returns ''. This is the text of profile_source_for_class(),
+	 * which documents the rule in full, for the generator, which needs no more.
 	 *
 	 * @param int $class_id Class ID, already checked for ownership by the caller.
 	 * @return string
 	 */
 	public static function profile_for_class( $class_id ) {
+		return self::profile_source_for_class( $class_id )['text'];
+	}
+
+	/**
+	 * The profile note for a class and where it came from.
+	 *
+	 * The rule, the same one TBT Notes applies:
+	 * 1. the class's own profile, when one is written (TBT Students 0.5.0+);
+	 * 2. otherwise, in a class with exactly one student, that student's
+	 *    profile — several students have several lives, and a merged profile
+	 *    describes nobody;
+	 * 3. otherwise nothing.
+	 *
+	 * A class profile therefore replaces the student's own in a one-to-one class.
+	 * Every unknown yields nothing: TBT Students inactive or too old, Notes
+	 * inactive, an empty class, nothing written. The deck then generates exactly
+	 * as it did before profiles existed.
+	 *
+	 * @param int $class_id Class ID, already checked for ownership by the caller.
+	 * @return array{text: string, source: string} source is 'class', 'student' or ''.
+	 */
+	public static function profile_source_for_class( $class_id ) {
+		$none = array( 'text' => '', 'source' => '' );
+
 		// The same guard suggest_for_class() makes over get_level(), for the
 		// same reason and one more: Swipe must run with Students deactivated,
 		// and with a Students too old to have a profile API at all.
-		if ( ! class_exists( 'TBT_Students' ) || ! method_exists( 'TBT_Students', 'get_profile' ) ) {
-			return '';
+		if ( ! class_exists( 'TBT_Students' ) ) {
+			return $none;
+		}
+
+		if ( method_exists( 'TBT_Students', 'get_class_profile' ) ) {
+			$text = self::clip_profile( TBT_Students::get_class_profile( (int) $class_id ) );
+			if ( '' !== $text ) {
+				return array( 'text' => $text, 'source' => 'class' );
+			}
+		}
+
+		if ( ! method_exists( 'TBT_Students', 'get_profile' ) ) {
+			return $none;
 		}
 
 		$student_ids = TBTS_Classes::student_ids_for_class( $class_id );
@@ -428,17 +461,27 @@ class TBTS_Levels {
 		// Exactly one, not at least one: this excludes a group, not merely an
 		// empty class. Both come back the same way, with no profile.
 		if ( 1 !== count( $student_ids ) ) {
-			return '';
+			return $none;
 		}
 
-		$profile = TBT_Students::get_profile( $student_ids[0] );
+		$text = self::clip_profile( TBT_Students::get_profile( $student_ids[0] ) );
+
+		return '' === $text ? $none : array( 'text' => $text, 'source' => 'student' );
+	}
+
+	/**
+	 * A profile as it may reach the prompt: trimmed, cut to PROFILE_MAX
+	 * characters, and '' for anything that is not a string.
+	 *
+	 * @param mixed $profile Whatever TBT Students returned.
+	 * @return string
+	 */
+	private static function clip_profile( $profile ) {
 		if ( ! is_string( $profile ) ) {
 			return '';
 		}
 
-		$profile = trim( $profile );
-
-		return mb_substr( $profile, 0, self::PROFILE_MAX );
+		return mb_substr( trim( $profile ), 0, self::PROFILE_MAX );
 	}
 
 	/**

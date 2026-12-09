@@ -256,9 +256,10 @@ class TBTS_Manage_Rest {
 		$user_id  = get_current_user_id();
 
 		$none = array(
-			'suggested'   => null,
-			'note'        => '',
-			'has_profile' => false,
+			'suggested'      => null,
+			'note'           => '',
+			'has_profile'    => false,
+			'profile_source' => '',
 		);
 
 		// Without Notes there are no classes to own, so there is nothing to
@@ -279,22 +280,27 @@ class TBTS_Manage_Rest {
 
 		$suggestion = TBTS_Levels::suggest_for_class( $class_id );
 
-		// Whether a profile was found, never the profile itself. The teacher
-		// reads the text on the students page; the picker only has to say that
-		// it exists, and putting it in the DOM would widen its exposure for
-		// nothing.
-		$suggestion['has_profile'] = '' !== TBTS_Levels::profile_for_class( $class_id );
+		// Whether a profile was found and whose it is, never the profile
+		// itself. The teacher reads the text on the students page; the picker
+		// only has to say that it exists, and putting it in the DOM would widen
+		// its exposure for nothing.
+		$profile                      = TBTS_Levels::profile_source_for_class( $class_id );
+		$suggestion['has_profile']    = '' !== $profile['text'];
+		$suggestion['profile_source'] = $profile['source'];
 
 		// The existing note is extended rather than replaced, so the line still
 		// says where the band came from and now also says the examples will be
-		// shaped. Only when there is a note to extend: a profile alone explains
-		// nothing about a band nobody suggested.
+		// shaped, and by whose profile. Only when there is a note to extend: a
+		// profile alone explains nothing about a band nobody suggested.
 		if ( $suggestion['has_profile'] && '' !== $suggestion['note'] ) {
-			$suggestion['note'] = sprintf(
+			if ( 'class' === $profile['source'] ) {
+				/* translators: %s: the level note, e.g. "4 students, A2–B1 · set from the lowest" */
+				$format = __( '%s · using the class profile', 'tbt-swipe' );
+			} else {
 				/* translators: %s: the level note, e.g. "Agata Deptuch · B1" */
-				__( '%s · using their profile', 'tbt-swipe' ),
-				$suggestion['note']
-			);
+				$format = __( '%s · using their profile', 'tbt-swipe' );
+			}
+			$suggestion['note'] = sprintf( $format, $suggestion['note'] );
 		}
 
 		return rest_ensure_response( $suggestion );
