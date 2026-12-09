@@ -1,5 +1,15 @@
 # Changelog — TBT Swipe
 
+## 1.21.0 — 9 Dec 2026
+
+Decks for a **group** can now be shaped by a profile: the **class profile** written on the Students page's Classes tab (TBT Students 0.5.0+).
+
+- **The rule** (the same as Notes 1.28.0): the class profile when written; otherwise, in a one-to-one class, the student's own; otherwise none. A class profile replaces the student's own in a one-to-one class.
+- New `TBTS_Levels::profile_source_for_class()` returns the text and its source (`class`, `student` or empty). `profile_for_class()` keeps its name and signature; the generator call is unchanged.
+- The picker line ends *· using the class profile* when the class profile is used, and still *· using their profile* for a student's. The class-level endpoint adds `profile_source` beside `has_profile`; the text never reaches the browser.
+- The prompt now introduces the note as describing "the learner or the class", for both sources, matching Notes.
+- Business decks still never use a profile. With a Students older than 0.5.0, nothing changes.
+
 ## 1.20.0 — 3 Dec 2026
 
 Swipe uses **TBT → AI Keys** (TBT Hub 1.7.0) when a key is saved in its row there.

@@ -135,39 +135,51 @@ this version keep `NULL`, meaning "generated before the picker existed" — they
 deliberately not backfilled to `B1`, which would be inventing history. Nothing reads
 the column back yet.
 
-### Examples shaped by the student's profile
+### Examples shaped by a profile
 
-When a deck is attached to a **one-to-one** class, the student's profile note in
-[TBT Students](https://github.com/aparatofan/tbt-students) (0.2.0 or later, via
-`TBT_Students::get_profile()`) chooses the *contexts* the example sentences are
-set in. A sentence about adult life a psychologist with three children actually
-recognises is remembered better than a generic one at the same level.
+When a deck is attached to a class, a profile note from
+[TBT Students](https://github.com/aparatofan/tbt-students) chooses the *contexts*
+the example sentences are set in. A sentence about adult life a psychologist with
+three children actually recognises is remembered better than a generic one at the
+same level.
 
-Four rules govern it:
+Which profile, in order (the same rule TBT Notes applies):
 
-1. **One-to-one classes only.** A group has one level but several lives, and there
-   is no honest way to merge four profiles into one instruction. Groups generate
-   exactly as they did before.
-2. **The general half only.** With type Mix, the profile shapes the general cards;
+1. **The class profile**, when one is written on the Students page's Classes tab
+   (Students 0.5.0 or later, via `TBT_Students::get_class_profile()`). This is how a
+   group gets one, and in a one-to-one class it replaces the student's own.
+2. **Otherwise, in a one-to-one class, the student's profile** (Students 0.2.0 or
+   later, via `TBT_Students::get_profile()`). A group's students are never merged:
+   four lives do not make one honest instruction.
+3. **Otherwise none.** The deck generates exactly as it did before profiles existed.
+
+Four rules govern how it is used:
+
+1. **The general half only.** With type Mix, the profile shapes the general cards;
    the business cards stay business. With type Business it is not applied at all.
-3. **Contexts, never description.** The sentence is set in a world the student
-   recognises. It is never about the student, never addresses them, never uses
+2. **Contexts, never description.** The sentence is set in a world the learner or
+   the class recognises. It is never about them, never addresses them, never uses
    "you" and never invents a name.
-4. **Level wins.** Precedence is level → type of English → profile. The profile
+3. **Level wins.** Precedence is level → type of English → profile. The profile
    narrows the band's existing topic range; it never widens it and never lifts the
    grammar ceiling. The IPA and the translation are untouched.
+4. **One wording for both.** The prompt introduces the note as describing "the
+   learner or the class", whichever profile it came from.
 
 The profile is resolved server-side from the class id, only after the teacher's
 ownership of that class is confirmed, and it is never sent to the browser or
 accepted from it — free text reaching a prompt from a request body would have no
 ownership check behind it. It is not stored on the deck either: the level is a
-property of the cards, but the profile is a property of the student and will
-change. When a profile was used, the line under the picker says so —
-`Agata Deptuch · B1 · using their profile`.
+property of the cards, but the profile belongs to the class or the student and will
+change. When a profile was used, the line under the picker says so and says whose:
+`Agata Deptuch · B1 · using their profile`, or
+`4 students, A2–B1 · set from the lowest · using the class profile`. The class-level
+endpoint returns `has_profile` and `profile_source` (`class`, `student` or empty),
+never the text.
 
 Every unknown yields no profile and an ordinary deck: Students inactive, a Students
-too old to have the profile API, Notes inactive, an empty class, a group, or a
-student with nothing written.
+too old to have the profile API, Notes inactive, an empty class, a group with no
+class profile, or nothing written.
 
 ## Choosing the meaning
 
