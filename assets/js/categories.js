@@ -311,6 +311,8 @@ window.addEventListener('blur',cancelDrag);
 window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||board.hidden)return;
   if(e.key==='Escape')return cancelDrag();
+  // Keys typed into a field elsewhere on the page (search, chat, notes) are not answers.
+  if(e.defaultPrevented||e.composedPath().some(n=>n.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName||'')))return;
   const k=({ArrowUp:8,ArrowLeft:4,ArrowRight:6,ArrowDown:2})[e.key]||Number(e.key);
   if(keys.includes(k)){e.preventDefault();choose(k)}
 });

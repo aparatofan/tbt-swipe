@@ -9,9 +9,13 @@ class TBTS_Attempts {
 	}
 
 	// Notes accepts browser activity for other tools. Swipe completions come
-	// exclusively from the verified transition below, including Review.
+	// exclusively from the verified transition below, including Review. Notes
+	// before 1.22.0 has no tbt_notes_record_activity(), so there the browser
+	// route stays open for pages still running the 1.21 deck script. This
+	// player does not post completions, so it needs Notes 1.22.0 to record.
 	public function protect_swipe( $response, $handler, $request ) {
-		if ( defined( 'TBT_NOTES_REST_NAMESPACE' ) && 'POST' === $request->get_method()
+		if ( function_exists( 'tbt_notes_record_activity' )
+			&& defined( 'TBT_NOTES_REST_NAMESPACE' ) && 'POST' === $request->get_method()
 			&& 0 === strcasecmp( trim( $request->get_route(), '/' ), trim( TBT_NOTES_REST_NAMESPACE, '/' ) . '/activity' )
 			&& class_exists( 'TBT_Notes_Activity_REST' ) ) {
 			$clean = TBT_Notes_Activity_REST::sanitize_payload( (array) $request->get_params() );
