@@ -106,6 +106,27 @@ class TBTS_DB {
 		// same claim as "generated at B1". Backfilling it would invent history.
 		// english_type is the same again: NULL means the deck predates the type
 		// picker, not that it was generated at Mix.
+		$attempts = $wpdb->prefix . 'tbts_attempts';
+		dbDelta( "CREATE TABLE {$attempts} (
+  token char(36) NOT NULL,
+  user_id bigint unsigned NOT NULL,
+  set_id bigint unsigned NOT NULL,
+  slug char(12) NOT NULL,
+  play_mode varchar(20) NOT NULL,
+  total int unsigned NOT NULL,
+  score int unsigned DEFAULT NULL,
+  answer_count int unsigned NOT NULL DEFAULT 0,
+  started_at bigint unsigned NOT NULL,
+  updated_at bigint unsigned NOT NULL,
+  completed_at bigint unsigned DEFAULT NULL,
+  finished_at bigint unsigned DEFAULT NULL,
+  state longtext NOT NULL,
+  PRIMARY KEY  (token),
+  KEY student_deck (user_id,set_id,started_at),
+  KEY deck_results (set_id,completed_at),
+  KEY abandoned (completed_at,updated_at)
+) {$charset_collate};" );
+
 		dbDelta( "CREATE TABLE {$sets} (
   id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   title     VARCHAR(190)    NOT NULL DEFAULT '',
