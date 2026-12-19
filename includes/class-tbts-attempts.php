@@ -1,10 +1,31 @@
 <?php
-/** Server-owned Swipe practice sessions. Notes and Points integration is separate. */
+/** Server-owned Swipe practice sessions. Report verified completions to Notes. */
 defined( 'ABSPATH' ) || exit;
 
 class TBTS_Attempts {
 	public function __construct() {
+		add_filter( 'rest_request_before_callbacks', array( $this, 'protect_swipe' ), 10, 3 );
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+	}
+
+	// Notes accepts browser activity for other tools. Swipe completions come
+	// exclusively from the verified transition below, including Review.
+	public function protect_swipe( $response, $handler, $request ) {
+		if ( defined( 'TBT_NOTES_REST_NAMESPACE' ) && 'POST' === $request->get_method()
+			&& 0 === strcasecmp( trim( $request->get_route(), '/' ), trim( TBT_NOTES_REST_NAMESPACE, '/' ) . '/activity' )
+			&& class_exists( 'TBT_Notes_Activity_REST' ) ) {
+			$clean = TBT_Notes_Activity_REST::sanitize_payload( (array) $request->get_params() );
+			if ( 'swipe' === $clean['tool'] ) return self::error( 403 );
+		}
+		return $response;
+	}
+
+	private static $recording = null;
+
+	// Available only while Notes synchronously announces this exact completion.
+	public static function verified_size( $user, $slug ) {
+		$row = self::$recording;
+		return $row && (int) $row->user_id === (int) $user && $row->slug === $slug ? (int) $row->total : 0;
 	}
 
 	public function routes() {
@@ -62,7 +83,7 @@ class TBTS_Attempts {
 		$now = time();
 		$token = wp_generate_uuid4();
 		$state = array(
-			'deck' => $deck, 'round' => 1, 'pending' => array_keys( $deck['cards'] ),
+			'class_id' => (int) ( $set->class_id ?? 0 ), 'deck' => $deck, 'round' => 1, 'pending' => array_keys( $deck['cards'] ),
 			'missed' => array(), 'history' => array(), 'first' => null,
 		);
 		$table = $wpdb->prefix . 'tbts_attempts';
@@ -149,7 +170,63 @@ class TBTS_Attempts {
 		$state['receipt'] = $feedback;
 		$changes['state'] = wp_json_encode( $state );
 		// Only one concurrent writer may advance this exact sequence.
+		$boundary = isset( $changes['completed_at'] ) || isset( $changes['finished_at'] );
+		if ( $boundary && function_exists( 'tbt_notes_record_activity' ) ) {
+			return self::commit_result( $table, $row, $changes, $state, $feedback );
+		}
 		$updated = $wpdb->update( $table, $changes, array( 'token' => $token, 'user_id' => $user, 'answer_count' => $seq - 1 ) );
 		return 1 === $updated ? $feedback : self::error( false === $updated ? 503 : 409 );
+	}
+
+	// Claim the answer before emitting any events. Serialize completions for
+	// this learner so two tabs cannot both earn first-deck credit.
+	private static function commit_result( $table, $row, $changes, $state, $feedback ) {
+		global $wpdb;
+		$user = (int) $row->user_id;
+		$lock = 'tbts_' . md5( $table . ':' . $user );
+		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 4)', $lock ) ) ) return self::error( 503 );
+		$open = false;
+		try {
+			$open = false !== $wpdb->query( 'START TRANSACTION' );
+			if ( ! $open ) return self::error( 503 );
+			$where = array( 'token' => $row->token, 'user_id' => $user, 'answer_count' => (int) $row->answer_count );
+			if ( 1 !== $wpdb->update( $table, $changes, $where ) ) return self::error( 503 );
+
+			$title = $state['deck']['title'] . ( 'categories' === $row->play_mode ? ' · Categories' : ' · Review' );
+			if ( isset( $changes['completed_at'] ) ) {
+				$graded = 'categories' === $row->play_mode;
+				self::$recording = $row;
+				$id = tbt_notes_record_activity( array(
+					'user_id' => $user, 'class_id' => (int) ( $state['class_id'] ?? 0 ),
+					'tool' => 'swipe', 'object_ref' => $row->slug, 'object_title' => $title,
+					'score' => $graded ? $state['first'] : null,
+					'score_max' => $graded ? (int) $row->total : null,
+					'duration_seconds' => max( 0, $changes['completed_at'] - (int) $row->started_at ),
+				) );
+				self::$recording = null;
+				if ( is_wp_error( $id ) ) {
+					if ( 'tbt_notes_no_class' !== $id->get_error_code() ) return self::error( 503 );
+					$id = 0;
+				}
+				$state['activity_id'] = (int) $id;
+			}
+			$id = (int) ( $state['activity_id'] ?? 0 );
+			if ( $id && 'categories' === $row->play_mode && isset( $changes['finished_at'] ) ) {
+				do_action( 'tbts_categories_mastered', $id, $user, $row->slug, $title, (int) $row->total );
+			}
+			$feedback['recorded'] = $id > 0;
+			$feedback['points'] = $id && function_exists( 'tbtp_points_for_activity' ) ? (int) tbtp_points_for_activity( $id ) : null;
+			$state['receipt'] = $feedback;
+			if ( false === $wpdb->update( $table, array( 'state' => wp_json_encode( $state ) ), array( 'token' => $row->token ) ) ) return self::error( 503 );
+			if ( false === $wpdb->query( 'COMMIT' ) ) return self::error( 503 );
+			$open = false;
+			return $feedback;
+		} catch ( Throwable $e ) {
+			return self::error( 503 );
+		} finally {
+			self::$recording = null;
+			if ( $open ) $wpdb->query( 'ROLLBACK' );
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+		}
 	}
 }
