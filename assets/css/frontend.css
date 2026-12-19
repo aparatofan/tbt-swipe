@@ -664,3 +664,21 @@
      label is not abbreviated — it is the whole tile, so it has to read. */
   .tbt-types-grid .tbt-level-code { font-size: 14px; }
 }
+
+/* Mode and grouped category editor */
+.tbt .tbts-modes,.tbt .tbts-item{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tbt .tbts-modes label,.tbt .tbts-group{border:1px solid #d7e4f8;border-radius:14px;padding:18px;background:white}
+.tbt .tbts-modes label{display:flex;align-items:flex-start;gap:12px;cursor:pointer;line-height:1.55}
+.tbt .tbts-modes label:has(:checked){background:#eef4fe;border-color:#0856c9}
+.tbt .tbts-modes input{margin-top:7px;accent-color:#0856c9}
+.tbt .tbts-modes strong{display:block;color:#0856c9;font-size:19px;margin-bottom:4px}
+.tbt .tbts-cat-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0}
+.tbt .tbts-cat-toolbar label{flex:1 1 240px;min-width:0}
+.tbt .tbts-group{margin:14px 0;background:#f6f9ff}
+.tbt .tbts-group .tbts-cat-toolbar{margin-top:0}
+.tbt .tbts-item{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;align-items:center;padding:14px 0;border-top:1px solid #d7e4f8}
+.tbt .tbts-item label{min-width:0}
+.tbt .tbts-item textarea.tbt-textarea{min-height:56px!important;resize:vertical}
+.tbt .tbts-group [data-action^="remove"]{color:#924052}
+.tbt [data-role="categories-editor"][hidden],.tbt [data-role="review-editor"][hidden],.tbt [data-role="review-hint"][hidden]{display:none!important}
+@media(max-width:720px){.tbt .tbts-modes,.tbt .tbts-item{grid-template-columns:minmax(0,1fr);gap:10px}.tbt .tbts-item button{justify-self:start}}
