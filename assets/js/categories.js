@@ -140,7 +140,7 @@ footer{display:flex;align-items:center;justify-content:space-between;border-top:
 <p id="note" role="status"></p>
 <footer id="options">
   <button id="restart">↻　Start again</button>
-  <span>You can also use the number keys.</span>
+  <span>You can also use the number keys. Press Enter for the next card.</span>
   <button id="help" aria-expanded="false">How to play</button>
   <p hidden>Drag the card towards your answer or tap a choice. Drag back to the centre to cancel.</p>
 </footer>
