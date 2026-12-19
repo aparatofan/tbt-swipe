@@ -1,5 +1,10 @@
 # Changelog — TBT Swipe
 
+## 1.22.1 — unreleased
+
+- Categories now has a centred desktop board and a compact mobile layout with help and restart under Options.
+- Explanations flip onto the reverse of the current card. Reduced motion switches faces immediately after feedback.
+
 ## 1.22.0 — unreleased
 
 A second play mode, **Categories**, and results checked by the server.
