@@ -59,29 +59,37 @@ footer{display:flex;align-items:center;justify-content:space-between;border-top:
 #more,#help{display:none}
 @media(min-width:761px) and (min-height:571px){
  :host{display:grid;place-items:center;box-sizing:border-box;padding:clamp(12px,3vh,32px) 20px;background:#e5cccc}
- main{width:min(100%,1080px);max-height:980px;padding:0;gap:clamp(12px,2vh,24px)}
- /* Drag & Drop hero, compressed vertically on shorter screens. */
- header,.game{border-radius:24px;box-shadow:0 8px 26px #18386614;overflow:hidden}
- header{display:flex;align-items:center;justify-content:space-between;flex:none;text-align:left;
-   background:linear-gradient(92deg,var(--blue) 0%,var(--blue) 65%,white 95%);
-   padding:clamp(10px,2vh,26px) 28px;color:white}
- .heading{display:block;width:62%}
- header small{display:block;font:700 12px/1.3 var(--tbt-font-ui,system-ui);letter-spacing:.08em;color:#cfe0fb;margin-bottom:6px}
- header h1{font:700 clamp(23px,3.5vh,34px)/1.1 var(--mono);text-transform:uppercase;white-space:normal;
+ main{width:min(100%,1080px);max-height:980px;padding:0;gap:clamp(20px,4vh,40px)}
+ /* The shared TBT hero (.tbt-hero in frontend.css, after the Matching
+    Game): same gradient, radius, padding, type and white tree, so the deck
+    reads as one product with the teacher tools. */
+ header{display:flex;align-items:center;justify-content:space-between;gap:clamp(20px,4vw,52px);flex:none;text-align:left;
+   border-radius:22px;background:linear-gradient(135deg,#0856c9,#063f94);box-shadow:0 10px 28px #0f172a14;
+   padding:26px 28px;color:white}
+ .heading{display:block;flex:1;min-width:0}
+ header small{display:block;font:800 .78rem/1.3 var(--slab);letter-spacing:.12em;text-transform:uppercase;opacity:.82;margin-bottom:14px}
+ header h1{font:700 clamp(1.75rem,4vw,2.75rem)/1.08 var(--mono);text-transform:uppercase;white-space:normal;
    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
- header p{display:block;margin:8px 0 0;font:500 16px/1.35 var(--tbt-font-ui,system-ui);color:#dbe8fc}
- header img{position:static;width:auto;height:clamp(80px,13vh,156px)}
- .game{display:flex;flex-direction:column;flex:1;min-height:0;background:white;border-top:3px solid #660000;
-   padding:0 clamp(20px,4vw,56px) 6px}
- #board{max-width:720px}
+ header p{display:block;margin:10px 0 0;font:400 1rem/1.55 var(--slab);opacity:.94}
+ header img{position:static;flex:none;width:clamp(144px,19.2vw,216px);height:auto;max-height:98px;object-fit:contain;filter:brightness(0) invert(1)}
+ /* The shared stage card (.tbt-stage-card) with the burgundy rule. */
+ .game{display:flex;flex-direction:column;flex:1;min-height:0;background:white;border:1px solid #d5e2f5;border-top:5px solid #660000;
+   border-radius:22px;box-shadow:0 2px 4px #0e2a4f12,0 12px 28px #0e2a4f1a;padding:clamp(8px,2vh,20px) clamp(20px,3vw,36px) clamp(6px,1.5vh,14px)}
+ #count{margin-top:0}
+ /* The board now spans the full panel, so the card is sized from the
+    board's height to keep it portrait rather than stretching with width. */
+ #board{container-type:size;--size:40px;--ch:56cqh}
+ .stack{height:min(var(--ch),340px);width:min(36cqw,300px,calc(min(var(--ch),340px) * .85))}
 }
-@media(min-width:761px) and (min-height:571px) and (max-height:700px){
- header{padding-block:8px}
- header small{margin-bottom:3px}
- header p{font-size:14px;margin-top:3px}
- header img{height:74px}
- #count{margin:4px 0}
- #board{--size:28px;--h:51%}
+@media(min-width:761px) and (min-height:571px) and (max-height:760px){
+ main{gap:16px}
+ header{padding-block:14px}
+ header small{margin-bottom:6px}
+ header h1{font-size:clamp(1.5rem,3.2vw,2.1rem)}
+ header p{margin-top:4px;font-size:15px;line-height:1.4}
+ header img{width:auto;height:64px}
+ #count{margin:0 0 6px}
+ #board{--size:30px;--ch:52cqh}
  .copy{font-size:17px}
 }
 @media(max-width:760px),(max-height:570px){
