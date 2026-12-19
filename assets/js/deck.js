@@ -48,12 +48,6 @@
 	var heapZ = 0;       // later cards lie on top of earlier ones
 	var frontFace = 'term'; // which face the deck leads with: 'term' or 'translation'
 
-	/* Reporting state. deckTitle and deckStartedAt are captured once, when the
-	   deck loads, because both have to survive every round the learner plays.
-	   completionSent is the once-per-page-load guard. */
-	var deckTitle = '';
-	var deckStartedAt = 0;
-	var completionSent = false;
 	var presenceTimer = null;
 	var fitTimer = null;
 	var PRESENCE_EVERY = 20000;   // ms between heartbeats while a deck is open
@@ -228,13 +222,6 @@
 				fullDeck = data.cards.slice();
 				recordReview = data.attempt ? recorder( data, slug ) : null;
 
-				// The clock starts when the deck is about to show its first
-				// card, not when the page loaded: a slow fetch is not study
-				// time. It runs across every round, so a learner who goes
-				// again is timed for the whole sitting rather than the last
-				// pass through what they did not know.
-				deckTitle = typeof data.title === 'string' ? data.title : '';
-				deckStartedAt = Date.now();
 				startPresence();
 
 				startRound( fullDeck.slice() );
@@ -1082,11 +1069,8 @@
 	   and an account with neither a first nor a display name simply gets the
 	   greeting without one. */
 	function renderAllKnown() {
-		// Reported from here and nowhere else. endRound() runs at the end of
-		// every round, and "Go again" restarts on what was not known, so an
-		// emitter there would fire several times for one sitting. This screen
-		// is the only state that means the deck is finished.
-		reportCompletion();
+		// Completion is recorded with the final answer on the server.
+		stopPresence();
 
 		var name = typeof cfg.learnerName === 'string' ? cfg.learnerName : '';
 
@@ -1775,43 +1759,8 @@
 				'X-WP-Nonce': cfg.activityNonce
 			},
 			body: JSON.stringify( body || {} ),
-			// The completion fires as the celebration starts, and a learner
-			// who closes the tab on the fireworks should still be recorded.
 			keepalive: true
 		} ).catch( function () {} );
-	}
-
-	/* Seconds since the first card, or null when the clock never started.
-	   Null rather than zero: "not timed" and "finished instantly" are
-	   different claims, and the column is nullable so both can be told. */
-	function elapsedSeconds() {
-		if ( ! deckStartedAt ) {
-			return null;
-		}
-		return Math.max( 0, Math.round( ( Date.now() - deckStartedAt ) / 1000 ) );
-	}
-
-	function reportCompletion() {
-		if ( completionSent ) {
-			return;
-		}
-		completionSent = true;
-		stopPresence();
-
-		var slug = getSlug();
-		if ( ! slug ) {
-			return;
-		}
-
-		// No score. Reaching this screen means every card was known, so n of n
-		// carries no information the event itself does not already give.
-		postActivity( '', {
-			tool: 'swipe',
-			object_ref: slug,
-			object_title: deckTitle,
-			post_id: 0,
-			duration_seconds: elapsedSeconds()
-		} );
 	}
 
 	/* The heartbeat says "still working" and writes no history — the server
