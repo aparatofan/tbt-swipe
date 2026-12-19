@@ -192,6 +192,21 @@ class TBTS_Shortcode {
 		);
 	}
 
+	private static function student_url( $tag ) {
+		global $wpdb;
+		$url = apply_filters( 'tbts_' . $tag . '_url', '' );
+		if ( $url ) return esc_url_raw( $url );
+		if ( ! shortcode_exists( $tag ) ) return '';
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'page' AND post_status = 'publish' AND post_password = '' AND post_content LIKE %s ORDER BY ID",
+			'%' . $wpdb->esc_like( '[' . $tag ) . '%'
+		) );
+		foreach ( $ids as $id ) {
+			if ( has_shortcode( get_post_field( 'post_content', $id ), $tag ) ) return esc_url_raw( get_permalink( $id ) );
+		}
+		return '';
+	}
+
 	private function enqueue() {
 		if ( self::$deck_done ) {
 			return;
@@ -319,6 +334,8 @@ class TBTS_Shortcode {
 		$preview = array();
 		if ( is_user_logged_in() ) {
 			$preview = array(
+				'myResults'    => self::student_url( 'tbt_my_results' ),
+				'myPoints'     => self::student_url( 'tbt_my_points' ),
 				'previewBase'  => esc_url_raw( rest_url( TBTS_Manage_Rest::NS . '/manage/preview/' ) ),
 				'previewNonce' => wp_create_nonce( 'wp_rest' ),
 			);
@@ -330,6 +347,7 @@ class TBTS_Shortcode {
 			$activity + $preview + array(
 				'attemptBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/attempts/' ) ),
 				'attemptNonce' => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+				'summaryUrl' => esc_url_raw( TBTS_URL . 'assets/js/results.js?ver=' . TBTS_VERSION ),
 				'categoriesUrl' => esc_url_raw( TBTS_URL . 'assets/js/categories.js?ver=' . TBTS_VERSION ),
 				'restBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/set/' ) ),
 				'learnerName' => $name,
