@@ -1,5 +1,5 @@
 // Lazy-loaded only for Categories. Teacher text is inserted via textContent.
-export async function mount(root,data,record){
+export async function mount(root,data,record,showResults){
   if(window.FontFace){
     const face=new FontFace('TBTSOswald','url('+fontUrl+')');
     try{document.fonts.add(await face.load())}catch{ /* use fallback sans-serif */ }
@@ -14,7 +14,7 @@ view.innerHTML=`<style>
 
 
 *{box-sizing:border-box}
-:host{display:block;flex:none;width:100%;background:white;margin:0;color:#183866;font:16px/1.45 system-ui;overflow-x:hidden;--blue:#0856c9;--line:#d7e4f8}
+:host([hidden]){display:none!important}:host{display:block;flex:none;width:100%;background:white;margin:0;color:#183866;font:16px/1.45 system-ui;overflow-x:hidden;--blue:#0856c9;--line:#d7e4f8}
 main{overflow-wrap:anywhere;width:min(100%,620px);margin:auto;padding:16px 12px;text-align:center}
 header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
 header{padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:14px}
@@ -150,6 +150,7 @@ function destination(x,y,keys,threshold){
 }
 let keys,deck,index,card,drag,locked,timer,misses,round,initial;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let receiptData={}, started;
 function start(n,repeat=false){
   clearTimeout(timer);
   drag=null;
@@ -160,6 +161,9 @@ function start(n,repeat=false){
     round=1;
     deck=items.slice();
     initial=null;
+    started=Date.now();
+    receiptData={};
+    items.forEach(item=>{item.missed=false;item.pending=false;item.selected=''});
   }
   for(let i=deck.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
@@ -243,8 +247,11 @@ async function choose(k){
     item.k=targets.get(receipt.category_key);
     item.explanation=receipt.explanation;
     correct=receipt.correct;
-    if(receipt.score!=null)initial=receipt.score+' / '+receipt.total;
+    if(receipt.score!=null)initial=receipt.score;
+    receiptData={...receiptData,...receipt};
   }
+  if(round===1){item.missed=!correct;item.selected=answers[k]}
+  item.pending=!correct;
   if(!correct)misses.push({item,k});
   highlight(k);
   card.className='face '+(correct?'good':'bad');
@@ -272,24 +279,20 @@ async function choose(k){
   },correct?360:790);
 }
 function finish(){
-  locked=true;
-  board.hidden=true;
-  result.hidden=false;
-  if(round===1 && initial==null)initial=(index-misses.length)+' / '+index;
-  result.innerHTML='<h2>'+(misses.length?'Review your answers':'Round complete')+'</h2><b>First attempt · '+initial+'</b>';
-  for(const {item,k} of misses){
-    const row=document.createElement('p');
-    row.textContent=item.text+' — '+answers[item.k]+' · You chose “'+answers[k]+'”';
-    result.append(row);
+  locked=true; board.hidden=true; host.hidden=true;
+  if(initial==null)initial=index-misses.length;
+  function again(){
+    host.hidden=false;
+    root.scrollTop=0;
+    if(misses.length)start(keys.length,true);
+    else if(data.attempt)window.location.reload();
+    else start(keys.length);
   }
-  if(misses.length){
-    const retry=document.createElement('button');
-    retry.textContent='Practise missed cards ('+misses.length+')';
-    retry.onclick=()=>start(keys.length,true);
-    result.append(retry);
-  }
-  note.textContent=misses.length?'':'All cards answered correctly this round.';
+  showResults(root,{started,initial,rounds:round-1,receipt:receiptData,again,
+    entries:items.map(item=>({front:item.text,answer:answers[item.k],selected:item.selected,
+      explanation:item.explanation,missed:item.missed,pending:item.pending}))});
 }
+
 function fit(){
   if(!card || !card.isConnected || locked)return;
   for(const el of [card,...view.querySelectorAll('.zone b')]){
