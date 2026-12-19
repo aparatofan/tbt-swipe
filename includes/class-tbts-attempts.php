@@ -165,6 +165,7 @@ class TBTS_Attempts {
 		}
 		$feedback['score'] = $graded ? $state['first'] : null;
 		$feedback['total'] = (int) $row->total;
+		$feedback['seconds'] = max( 0, $now - (int) $row->started_at );
 		$feedback['round'] = $round;
 		$feedback['finished'] = ! $state['pending'];
 		$state['receipt'] = $feedback;
@@ -216,6 +217,13 @@ class TBTS_Attempts {
 			}
 			$feedback['recorded'] = $id > 0;
 			$feedback['points'] = $id && function_exists( 'tbtp_points_for_activity' ) ? (int) tbtp_points_for_activity( $id ) : null;
+			if ( $id && function_exists( 'tbtp_swipe_receipt' ) ) {
+				try {
+					$feedback['reward'] = tbtp_swipe_receipt( $id, $user );
+				} catch ( Throwable $ignored ) {
+					$feedback['reward'] = null;
+				}
+			}
 			$state['receipt'] = $feedback;
 			if ( false === $wpdb->update( $table, array( 'state' => wp_json_encode( $state ) ), array( 'token' => $row->token ) ) ) return self::error( 503 );
 			if ( false === $wpdb->query( 'COMMIT' ) ) return self::error( 503 );
