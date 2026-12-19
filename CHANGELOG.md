@@ -1,5 +1,10 @@
 # Changelog — TBT Swipe
 
+## 1.22.3 — unreleased
+
+- Committed Categories swipes continue outwards immediately, including while waiting for the server. Explanations turn into view at the centre.
+- Move the tree to the title row, enlarge and centre feedback, and tint the desktop background with the Learn English colour.
+
 ## 1.22.2 — unreleased
 
 - Desktop Categories now sits in a rounded white panel up to 1080px wide on the prototype’s pale blue background.
