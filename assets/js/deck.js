@@ -161,6 +161,11 @@
 				if ( reloadIfStale( data.plugin_version ) ) {
 					return;
 				}
+				if ( data.play_mode === 'categories' ) {
+					return import( cfg.categoriesUrl ).then( function ( player ) {
+						return player.mount( root, data );
+					} );
+				}
 				// A deck the server saved before this option existed answers
 				// 'term', which is how it has always played.
 				frontFace = 'translation' === data.front_face ? 'translation' : 'term';
