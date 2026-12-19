@@ -682,3 +682,18 @@
 .tbt .tbts-group [data-action^="remove"]{color:#924052}
 .tbt [data-role="categories-editor"][hidden],.tbt [data-role="review-editor"][hidden],.tbt [data-role="review-hint"][hidden]{display:none!important}
 @media(max-width:720px){.tbt .tbts-modes,.tbt .tbts-item{grid-template-columns:minmax(0,1fr);gap:10px}.tbt .tbts-item button{justify-self:start}}
+
+.tbt .tbts-transfer{border-bottom:1px solid #d7e4f8;padding-bottom:10px}
+.tbt .tbts-transfer [hidden]{display:none!important}
+.tbt [data-role="csv-panel"]{padding:16px;background:#f6f9ff;border-radius:12px}
+.tbt .tbts-transfer .tbt-label{display:block;margin:10px 0}
+.tbt .tbts-transfer input[type=file]{display:block;max-width:100%;margin:8px 0}
+.tbt .tbts-transfer textarea.tbt-textarea{min-height:120px!important;white-space:pre;font:14px/1.5 monospace!important}
+.tbt [data-role="csv-table"]{max-height:300px;overflow:auto;margin:12px 0}
+.tbt .tbts-transfer table{border-collapse:collapse;width:100%;background:white;font-size:14px}
+.tbt .tbts-transfer :is(th,td){padding:8px;text-align:left;border-bottom:1px solid #d7e4f8;white-space:pre-wrap;overflow-wrap:anywhere;min-width:80px}
+.tbt .tbts-transfer th{position:sticky;top:0;background:#e6efff}
+.tbt .tbts-transfer tr[data-error],.tbt [data-role="csv-status"][data-error]{color:#963321}
+.tbt [data-role="csv-status"]{margin-top:10px;overflow-wrap:anywhere}
+.tbt [data-role="csv-cancel"]{margin-left:14px}
+.tbt [data-role="csv-table"] td:nth-child(4){max-width:320px}
