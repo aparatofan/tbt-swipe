@@ -1,5 +1,9 @@
 # Changelog — TBT Swipe
 
+## 1.22.7 — unreleased
+
+- Desktop Categories footer hint now also says to press Enter for the next card.
+
 ## 1.22.6 — unreleased
 
 - Desktop Categories header goes back to the Drag & Drop fade to white, keeping the shared hero type and spacing. With TBT Hub active it shows Hub's animated tree, which blooms on load and again on hover; without Hub it shows the static tree.
