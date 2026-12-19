@@ -305,4 +305,60 @@ class TBTS_Generator {
 
 		return $cards;
 	}
+
+	/** Validate teacher input before spending a generation. No class records are sent. */
+	public static function generate_categories( array $input, $user_id ) {
+		if ( ! TBTS_Capabilities::user_can_manage( $user_id ) ) {
+			return new WP_Error( 'tbts_forbidden', 'You cannot generate decks.', array( 'status' => 403 ) );
+		}
+		$invalid = new WP_Error( 'tbts_invalid_categories', 'Check the topic, category names and card count.', array( 'status' => 400 ) );
+		$mode = $input['task'] ?? '';
+		if ( ! in_array( $mode, array( 'topic', 'fill', 'sort' ), true ) ) {
+			return $invalid;
+		}
+		foreach ( array( 'topic', 'labels', 'items', 'level', 'english_type' ) as $field ) {
+			if ( isset( $input[ $field ] ) && ! is_string( $input[ $field ] ) ) {
+				return $invalid;
+			}
+		}
+		$topic = sanitize_textarea_field( $input['topic'] ?? '' );
+		$labels = 'topic' === $mode ? array() : self::parse_terms( $input['labels'] ?? '' );
+		$items = 'sort' === $mode ? self::parse_terms( $input['items'] ?? '' ) : array();
+		$n = $labels ? count( $labels ) : ( $input['groups'] ?? 0 );
+		$count = 'sort' === $mode ? count( $items ) : ( $input['count'] ?? 0 );
+		if ( ! is_int( $n ) || $n < 3 || $n > 8 || ! is_int( $count ) || $count < 1 ||
+			( 'topic' === $mode && '' === $topic ) || ( 'fill' === $mode && ! $labels ) ||
+			( 'sort' !== $mode && $count < $n ) || ( ! $labels && $count < $n ) ||
+			strlen( $topic ) > 4000 || $count > self::max_cards_per_generation() ) {
+			return $invalid;
+		}
+		foreach ( array( 60 => $labels, 190 => $items ) as $length => $values ) {
+			$seen = array();
+			foreach ( $values as $value ) {
+				$key = strtolower( $value );
+				if ( isset( $seen[ $key ] ) || sanitize_text_field( $value ) !== $value ||
+					preg_match( '/^.{1,' . $length . '}$/uD', $value ) !== 1 || ( 60 === $length && strlen( $value ) > 190 ) ) {
+					return new WP_Error( 'tbts_invalid_input', 'Use distinct plain-text lines. Labels can have 60 characters and items 190.', array( 'status' => 400 ) );
+				}
+				$seen[ $key ] = true;
+			}
+		}
+		$remaining = self::generations_remaining( $user_id );
+		if ( null !== $remaining && $remaining < 1 ) {
+			return new WP_Error( 'tbts_quota_exceeded', 'Daily generation limit reached.', array( 'status' => 429 ) );
+		}
+		$level = TBTS_Levels::sanitize( $input['level'] ?? '' );
+		$spec = array(
+			'task' => $mode, 'topic' => $topic, 'labels' => $labels, 'items' => $items,
+			'groups' => $n, 'count' => $count, 'CEFR' => $level,
+			'english_type' => TBTS_Register::sanitize( $input['english_type'] ?? '' ),
+		);
+		$cards = TBTS_API::category_cards( $spec );
+		if ( is_wp_error( $cards ) ) {
+			return $cards;
+		}
+		self::increment_count( $user_id );
+		TBTS_Levels::remember( $user_id, $level );
+		return $cards;
+	}
 }
