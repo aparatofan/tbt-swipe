@@ -1,5 +1,17 @@
 # Changelog — TBT Swipe
 
+## 1.22.0 — unreleased
+
+A second play mode, **Categories**, and results checked by the server.
+
+- **Categories:** students sort each card into one of 3–8 groups by dragging, tapping or pressing a number key, see an explanation after each answer, and practise the cards they missed. The first full pass is the score; practising missed cards never changes it.
+- **Generator:** Stage 2 chooses Review or Categories. Categories decks can be typed in, imported or exported as CSV, or generated with AI and checked before use. Existing decks stay Review.
+- **Results checked by the server:** answers are marked on the server and a completion is recorded in TBT Notes only when the server has seen every answer, for Review as well. Browser-reported Swipe completions are refused. Teacher previews and guests are never recorded.
+- **Student summary:** score ring, time, answer review with explanations, practice of missed cards, points earned (with TBT Points 0.1.6) and links to My Results and My Points.
+- **Database:** schema 1.6 adds a play mode and categories to decks, a category and explanation to cards, and a new `tbts_attempts` table. The update runs on the first page load; no reactivation needed.
+- **Requires TBT Notes 1.22.0 or later** to record results (1.27.0 or later to file them under the deck's class). With older Notes, Swipe completions are not recorded at all. Release **TBT Points 0.1.6 first**: with older Points, short decks still earn points and there is no mastery bonus.
+- **Rolling back:** do not edit Categories decks while 1.21.0 is installed; its editor removes their answers.
+
 ## 1.21.0 — 9 Dec 2026
 
 Decks for a **group** can now be shaped by a profile: the **class profile** written on the Students page's Classes tab (TBT Students 0.5.0+).
