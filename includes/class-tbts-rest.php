@@ -61,6 +61,24 @@ class TBTS_Rest {
 	 * @return array
 	 */
 	public static function deck_payload( $set ) {
+		if ( 'categories' === ( $set->play_mode ?? '' ) ) {
+			$items = array();
+			foreach ( TBTS_DB::get_cards( $set->id ) as $card ) {
+				$items[] = array(
+					'term'         => $card->term,
+					'category_key' => $card->category_key,
+					'explanation'  => (string) $card->explanation,
+				);
+			}
+			return array(
+				'title'          => $set->title,
+				'play_mode'      => 'categories',
+				'categories'     => json_decode( $set->categories ?? '[]', true ),
+				'cards'          => $items,
+				'plugin_version' => TBTS_VERSION,
+			);
+		}
+
 		$cards = array();
 		foreach ( TBTS_DB::get_cards( $set->id ) as $card ) {
 			$cards[] = array(
