@@ -440,6 +440,237 @@
 			return { labels: labels, cards: cards };
 		}
 
+		// Categories imports stay in the browser until the teacher saves the deck.
+		function csv( name ) { return role( root, 'csv-' + name ); }
+		var source = csv( 'source' );
+		var readVersion = 0;
+		var pending = null;
+
+		function message( text, error ) {
+			csv( 'status' ).textContent = text;
+			csv( 'status' ).toggleAttribute( 'data-error', !! error );
+		}
+		function invalidate() {
+			pending = null;
+			csv( 'apply' ).hidden = true;
+			csv( 'table' ).replaceChildren();
+			message( '' );
+		}
+		function closeImport() {
+			readVersion++;
+			invalidate();
+			source.value = '';
+			csv( 'file' ).value = '';
+			csv( 'method' ).value = 'add';
+			csv( 'panel' ).hidden = true;
+			csv( 'open' ).setAttribute( 'aria-expanded', 'false' );
+		}
+		csv( 'open' ).onclick = function () {
+			var open = csv( 'panel' ).hidden;
+			csv( 'panel' ).hidden = ! open;
+			this.setAttribute( 'aria-expanded', String( open ) );
+			if ( open ) source.focus();
+		};
+		csv( 'cancel' ).onclick = closeImport;
+		source.oninput = function () { readVersion++; invalidate(); };
+		csv( 'method' ).onchange = invalidate;
+		groups.addEventListener( 'input', invalidate );
+		groups.addEventListener( 'click', function ( e ) {
+			if ( e.target.closest( 'button' ) ) invalidate();
+		} );
+		addCategory.addEventListener( 'click', invalidate );
+
+		// The first unquoted separator establishes the dialect for the entire file.
+		function parseRows( raw ) {
+			if ( raw.length > 1048576 ) throw Error( 'Use a file or paste under 1 MB.' );
+			var text = raw.replace( /^\uFEFF/, '' ).replace( /\r\n?/g, '\n' );
+			if ( /[\u0000\uFFFD]/.test( text ) ) throw Error( 'Use a UTF-8 text file.' );
+			var rows = [], fields = [], value = '', quoted = false, closed = false, line = 1, start = 1;
+			var separator = '';
+			// Prefer a spreadsheet tab over punctuation inside an unquoted first column.
+			var first = text.trimStart().split( '\n', 1 )[0].replace( /"(?:[^"]|"")*"/g, '' );
+			if ( first.includes( '\t' ) ) separator = '\t';
+			for ( var i = 0; i <= text.length; i++ ) {
+				var ch = i === text.length ? '\n' : text[i];
+				if ( quoted ) {
+					if ( '"' === ch ) {
+						if ( '"' === text[i+1] ) { value += '"'; i++; }
+						else { quoted = false; closed = true; }
+					} else {
+						if ( '\n' === ch ) line++;
+						value += ch;
+					}
+					continue;
+				}
+				if ( ! separator && ',;\t'.includes( ch ) ) separator = ch;
+				if ( fields.length >= 3 && ch === separator ) throw Error( 'Too many columns on line ' + start + '. Quote text containing separators.' );
+				if ( ch === separator || '\n' === ch ) {
+					fields.push( value.trim() );
+					value = '';
+					closed = false;
+					if ( '\n' === ch ) {
+						if ( fields.some( Boolean ) ) rows.push( { line: start, fields: fields } );
+						if ( rows.length > limit + 1 ) throw Error( 'Import up to ' + limit + ' rows at a time.' );
+						fields = [];
+						start = ++line;
+					}
+				} else if ( closed ) {
+					if ( ! /\s/.test( ch ) ) throw Error( 'Line ' + line + ' has text after a closing quote.' );
+				} else if ( '"' === ch && ! value ) {
+					quoted = true;
+				} else {
+					value += ch;
+				}
+			}
+			if ( quoted ) throw Error( 'Unclosed quote starting on line ' + start + '.' );
+			if ( rows.length ) {
+				var header = rows[0].fields.map( function ( s ) { return s.toLowerCase(); } ).join( ',' );
+				if ( rows[0].fields.length > 1 && ( header === 'item,category' || header === 'item,category,explanation' ) ) rows.shift();
+				else if ( header.startsWith( 'item,category,' ) || header.startsWith( 'category,item' ) ) {
+					throw Error( 'Use the header item,category,explanation in that order.' );
+				}
+			}
+			if ( ! rows.length ) throw Error( 'Choose a CSV file or paste some cards first.' );
+			return rows;
+		}
+
+		// Protect formula-like values when the CSV is opened in spreadsheet software.
+		function escapeCell( s ) {
+			if ( /^[=+\-@']/.test( s ) ) s = "'" + s;
+			return '"' + s.replace( /"/g, '""' ) + '"';
+		}
+		function download( rows, filename ) {
+			var lines = rows.map( function ( row ) { return row.map( escapeCell ).join( ',' ); } );
+			var blob = new Blob( [ '\uFEFFitem,category,explanation\r\n' + lines.join( '\r\n' ) + '\r\n' ], { type: 'text/csv;charset=utf-8' } );
+			var a = document.createElement( 'a' );
+			a.href = URL.createObjectURL( blob );
+			a.download = filename;
+			document.body.appendChild( a );
+			a.click();
+			a.remove();
+			setTimeout( function () { URL.revokeObjectURL( a.href ); }, 30000 );
+		}
+		csv( 'template' ).onclick = function () {
+			download( [ [ 'a promise', 'MAKE', 'Make a promise' ], [ 'your homework', 'DO', 'Do your homework' ], [ 'a break', 'TAKE', 'Take a break' ] ], 'swipe-template.csv' );
+		};
+		csv( 'export' ).onclick = function () {
+			var data = readGroups( 'draft' );
+			if ( ! data ) return;
+			if ( ! data.cards.length ) return message( 'Add cards before exporting.', true );
+			download( data.cards.map( function ( card ) {
+				return [ card.term, data.labels[card.category_key], card.explanation ];
+			} ), ( titleInput.value.trim() || 'swipe' ).replace( /[\\/:*?"<>|]/g, '-' ) + '.csv' );
+			message( 'Exported ' + data.cards.length + ' cards. Empty categories are omitted.' );
+		};
+
+		function fold( s ) { return s.trim().normalize( 'NFC' ).toLowerCase(); }
+		function snapshot() {
+			return JSON.stringify( Array.from( groups.children, function ( group ) {
+				return [ group.dataset.key, Array.from( group.querySelectorAll( 'input,textarea' ), function ( el ) { return el.value; } ) ];
+			} ) );
+		}
+		function previewRows() {
+			invalidate();
+			try {
+				var rows = parseRows( source.value );
+				var replace = 'replace' === csv( 'method' ).value;
+				var labels = new Map(), existing = new Map(), additions = [], skipped = 0, total = 0, errors = 0;
+				if ( ! replace ) {
+					for ( var group of groups.children ) {
+						var name = group.querySelector( 'input' ).value.trim();
+						if ( ! name && ! Array.from( group.querySelectorAll( 'input,textarea' ) ).some( function ( el ) { return el.value.trim(); } ) ) continue;
+						if ( ! name || labels.has( fold( name ) ) ) throw Error( 'Name each existing category uniquely before adding cards.' );
+						labels.set( fold( name ), group );
+						for ( var item of group.querySelectorAll( '.tbts-item' ) ) {
+							var term = item.querySelector( 'input' ).value.trim();
+							if ( ! term ) continue;
+							total++;
+							existing.set( fold( term ), [ fold( name ), item.querySelector( 'textarea' ).value.trim() ] );
+						}
+					}
+				}
+				var table = document.createElement( 'table' );
+				table.innerHTML = '<thead><tr><th>Line</th><th>Item</th><th>Category</th><th>Explanation</th><th>Result</th></tr></thead>';
+				var body = table.createTBody();
+				rows.forEach( function ( row ) {
+					var cells = row.fields.map( function ( cell ) { return cell.replace( /^'(?=[=+\-@'])/, '' ); } );
+					var front = cells[0], label = cells[1] || '', back = cells[2] || '';
+					var id = fold( front ), key = fold( label ), previous = existing.get( id );
+					var issue = '', status = 'Add';
+					if ( cells.length < 2 || cells.length > 3 ) issue = 'Expected 2 or 3 columns';
+					else if ( ! front || ! label ) issue = 'Missing item or category';
+					else if ( /[\r\n]/.test( front + label ) ) issue = 'Only explanations can span lines';
+					else if ( front.length > 190 || label.length > 60 ) issue = 'Item over 190 or category over 60 characters';
+					else if ( previous && previous[0] !== key ) issue = 'Conflicting category';
+					else if ( previous && previous[1] !== back ) issue = 'Conflicting explanation';
+					else if ( previous ) { skipped++; status = 'Skip duplicate'; }
+					else {
+						if ( ! labels.has( key ) ) labels.set( key, null );
+						existing.set( id, [ key, back ] );
+						additions.push( { term: front, name: label, explanation: back } );
+					}
+					var tr = body.insertRow();
+					if ( issue ) { errors++; tr.dataset.error = 'true'; }
+					[ row.line, front, label, back, issue || status ].forEach( function ( cell ) { tr.insertCell().textContent = cell; } );
+				} );
+				csv( 'table' ).appendChild( table );
+				if ( errors ) throw Error( 'Correct ' + errors + ' flagged row(s) and preview again.' );
+				if ( labels.size > 8 ) throw Error( 'This would create ' + labels.size + ' categories. The maximum is 8.' );
+				if ( total + additions.length > limit ) throw Error( 'This would exceed the deck limit of ' + limit + ' cards.' );
+				message( additions.length + ' new cards · ' + skipped + ' duplicates skipped · ' + labels.size + ' categories after import.' +
+					( labels.size < 3 ? ' Add more categories before publishing.' : '' ) );
+				if ( ! additions.length ) return;
+				pending = { before: snapshot(), replace: replace, rows: additions, labels: labels };
+				csv( 'apply' ).hidden = false;
+			} catch ( error ) { message( error.message, true ); }
+		}
+		csv( 'preview' ).onclick = previewRows;
+		csv( 'file' ).onchange = async function () {
+			var file = this.files[0], ticket = ++readVersion;
+			this.value = '';
+			if ( ! file ) return;
+			invalidate();
+			source.value = '';
+			if ( file.size > 1048576 ) return message( 'Choose a file under 1 MB.', true );
+			try {
+				var raw = await file.text();
+				if ( ticket !== readVersion ) return;
+				source.value = raw;
+				previewRows();
+			} catch ( error ) {
+				if ( ticket === readVersion ) message( 'Could not read the file. Try pasting the rows.', true );
+			}
+		};
+		csv( 'apply' ).onclick = function () {
+			if ( ! pending || snapshot() !== pending.before ) return previewRows();
+			if ( pending.replace && groups.querySelector( 'input' ) &&
+				! window.confirm( 'Replace all categories and cards in this editor? Save the deck separately to keep the changes.' ) ) return;
+			if ( pending.replace ) groups.replaceChildren();
+			else Array.from( groups.children ).forEach( function ( group ) {
+				if ( ! group.querySelector( 'input' ).value.trim() ) group.remove();
+			} );
+			pending.rows.forEach( function ( row ) {
+				var key = fold( row.name ), group = pending.labels.get( key );
+				if ( ! group ) {
+					group = newGroup();
+					group.querySelector( 'input' ).value = row.name;
+					pending.labels.set( key, group );
+				}
+				var blank = Array.from( group.querySelectorAll( '.tbts-item' ) ).find( function ( item ) {
+					return ! item.querySelector( 'input' ).value.trim() && ! item.querySelector( 'textarea' ).value.trim();
+				} );
+				if ( blank ) {
+					blank.querySelector( 'input' ).value = row.term;
+					blank.querySelector( 'textarea' ).value = row.explanation;
+				} else addItem( group, row );
+			} );
+			var count = pending.rows.length;
+			closeImport();
+			refreshGroups();
+			saveStatus.textContent = '';
+			message( 'Imported ' + count + ' cards. Review them below, then save your deck.' );
+		};
+
 		terms.addEventListener( 'input', updateCount );
 		// Edited text is unchecked text. Any keystroke retires both the last
 		// verdict and the panel showing it.
@@ -1408,6 +1639,7 @@
 		function reset() {
 			clearError( root );
 			leaveEditMode();
+			closeImport();
 			savedMode = '';
 			groups.replaceChildren();
 			modes[0].checked = true;
@@ -1523,6 +1755,7 @@
 		 */
 		function loadForEdit( id ) {
 			request( 'sets/' + encodeURIComponent( id ) ).then( function ( data ) {
+				closeImport();
 				enterEditMode( id, data.title || '' );
 
 				titleInput.value = data.title || '';
