@@ -328,6 +328,8 @@ class TBTS_Shortcode {
 			'tbts-deck',
 			'tbtsDeck',
 			$activity + $preview + array(
+				'attemptBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/attempts/' ) ),
+				'attemptNonce' => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 				'categoriesUrl' => esc_url_raw( TBTS_URL . 'assets/js/categories.js?ver=' . TBTS_VERSION ),
 				'restBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/set/' ) ),
 				'learnerName' => $name,
