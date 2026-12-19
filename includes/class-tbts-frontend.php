@@ -250,6 +250,57 @@ class TBTS_Frontend {
 
 						<div data-role="categories-editor" data-limit="<?php echo (int) TBTS_Generator::HARD_MAX_CARDS; ?>" hidden>
 							<p class="tbt-stage-sub">Add a category, then enter the cards that belong to it. Students see the explanation after answering.</p>
+							<details class="tbts-ai" data-role="ai-panel">
+								<summary>Generate with AI</summary>
+								<div class="tbts-ai-grid">
+									<label class="tbt-label">Activity
+										<select class="tbt-select" data-role="ai-task">
+											<option value="topic">Create a complete exercise</option>
+											<option value="fill">Fill my categories</option>
+											<option value="sort">Sort my vocabulary</option>
+										</select>
+									</label>
+									<label class="tbt-label">Level
+										<select class="tbt-select" data-role="ai-level">
+											<?php foreach ( $level_names as $band => $name ) : ?>
+												<option value="<?php echo esc_attr( $band ); ?>"><?php echo esc_html( $band ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</label>
+									<label class="tbt-label">English
+										<select class="tbt-select" data-role="ai-type">
+											<?php foreach ( $type_labels as $type => $label ) : ?>
+												<option value="<?php echo esc_attr( $type ); ?>"><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</label>
+								</div>
+								<label class="tbt-label">Topic or instructions <span data-role="ai-optional" hidden>· optional</span>
+									<textarea class="tbt-textarea" rows="2" data-role="ai-topic" maxlength="1000" placeholder="Business collocations with make, do, take and get"></textarea>
+								</label>
+								<label class="tbt-label" data-role="ai-label-wrap" hidden>Category names · one per line <span data-role="ai-suggest" hidden>· leave blank for suggestions</span>
+									<textarea class="tbt-textarea" rows="4" data-role="ai-labels" placeholder="MAKE&#10;DO&#10;TAKE&#10;GET"></textarea>
+								</label>
+								<label class="tbt-label" data-role="ai-item-wrap" hidden>Vocabulary · one item per line
+									<textarea class="tbt-textarea" rows="5" data-role="ai-items" placeholder="a promise&#10;your homework&#10;a break&#10;ready"></textarea>
+								</label>
+								<div class="tbts-cat-toolbar">
+									<label class="tbt-label" data-role="ai-group-wrap">Categories
+										<input type="number" class="tbt-input" data-role="ai-groups" min="3" max="8" value="4">
+									</label>
+									<label class="tbt-label" data-role="ai-count-wrap">Total cards · up to <?php echo (int) $max; ?>
+										<input type="number" class="tbt-input" data-role="ai-count" min="3" max="<?php echo (int) $max; ?>" value="<?php echo min( 12, (int) $max ); ?>">
+									</label>
+								</div>
+								<p class="tbt-help">This sends the exercise inputs to Swipe’s AI service. A successful request uses one generation. Review the answers before adding them.</p>
+								<button type="button" class="tbt-btn tbt-btn--primary" data-role="ai-generate">Generate cards</button>
+								<p role="status" aria-live="polite" data-role="ai-status"></p>
+								<div data-role="ai-review" hidden>
+									<div data-role="ai-results"></div>
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-role="ai-use">Preview import</button>
+									<button type="button" class="tbt-linkbtn" data-role="ai-discard">Discard suggestions</button>
+								</div>
+							</details>
 							<div class="tbts-transfer">
 								<div class="tbts-cat-toolbar">
 									<button type="button" class="tbt-btn tbt-btn--ghost" data-role="csv-open" aria-expanded="false">Import CSV or paste</button>
