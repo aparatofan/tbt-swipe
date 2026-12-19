@@ -1,5 +1,9 @@
 # Changelog — TBT Swipe
 
+## 1.22.2 — unreleased
+
+- Desktop Categories now sits in a rounded white panel up to 1080px wide on the prototype’s pale blue background.
+
 ## 1.22.1 — unreleased
 
 - Categories now has a centred desktop board and a compact mobile layout with help and restart under Options.
