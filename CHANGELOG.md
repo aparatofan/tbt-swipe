@@ -1,5 +1,9 @@
 # Changelog — TBT Swipe
 
+## 1.22.4 — unreleased
+
+- Give desktop Categories a separate Drag & Drop style header and a burgundy top rule on the game panel. Keep the compact phone header and prevent the options icon from wrapping.
+
 ## 1.22.3 — unreleased
 
 - Committed Categories swipes continue outwards immediately, including while waiting for the server. Explanations turn into view at the centre.
