@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TBT Swipe · Categories</title>
+<style>
+@font-face{font-family:Slab;src:url(../assets/fonts/roboto-slab-v36-latin.woff2);font-weight:500 700}
+@font-face{font-family:Mono;src:url(../assets/fonts/roboto-mono-v31-latin.woff2);font-weight:700}
+*{box-sizing:border-box}
+body{margin:0;color:#183866;font:16px/1.45 system-ui;overflow-x:hidden;--blue:#0856c9;--line:#d7e4f8}
+main{width:min(100%,620px);margin:auto;padding:16px 12px;text-align:center}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+header{padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:14px}
+strong{font:700 21px Mono,monospace;color:var(--blue)}
+small,nav span{font-size:13px;font-weight:600;color:#50698f}
+button{color:inherit;background:white;border:1px solid var(--line);border-radius:12px;padding:8px;font:600 16px system-ui;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #e28412}
+nav button{flex:1}
+[aria-pressed=true],button.active{background:var(--blue);color:white;border-color:var(--blue)}
+h1{font:700 clamp(19px,4vw,25px) Slab,Georgia,serif;margin:20px 0 6px}
+progress{display:block;width:100%;height:6px;accent-color:var(--blue);margin:12px auto}
+#board{position:relative;width:min(100%,60svh,530px);aspect-ratio:1;margin:8px auto;user-select:none;-webkit-user-select:none}
+.zone,.face{position:absolute;left:50%;top:50%;translate:-50% -50%;display:grid;place-content:center}
+.zone{width:26%;height:21%;border-radius:18px;color:var(--blue);font:700 clamp(18px,4vw,25px) Slab,Georgia,serif;transition:background .1s}
+.zone span{font:600 12px system-ui;opacity:.8}
+.zone.active{box-shadow:0 0 0 4px #a5caff}
+.face{width:43%;height:49%;border:1px solid var(--line);border-radius:18px;background:#eef4fe;color:var(--blue);box-shadow:0 5px 12px #19477c17;pointer-events:none}
+#card{touch-action:none;cursor:grab;pointer-events:auto;font:700 clamp(17px,4.4vw,26px)/1.35 Slab,Georgia,serif;padding:6px;overflow-wrap:anywhere;transition:transform .32s cubic-bezier(.2,1.48,.4,1),box-shadow .2s}
+#card.drag{transition:none;cursor:grabbing;box-shadow:0 16px 28px #163a7238;opacity:.86}
+#card.good{background:#d6f7e8;color:#086449}
+#card.bad{background:#ffe5de;color:#8b3520}
+#card small{display:block;margin-bottom:8px;color:inherit;font:600 11px system-ui;letter-spacing:1px}
+#note{min-height:48px;margin:6px 0;font-weight:600}
+footer{justify-content:center;flex-wrap:wrap}
+#result{padding:30px 0}
+#result p{margin:8px;border-bottom:1px solid var(--line);padding:8px}
+[hidden]{display:none!important}
+@media(max-height:500px){#board{width:min(90vw,360px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<main>
+<header><strong>TBT Swipe</strong><small>Categories &nbsp; / &nbsp; Practice</small></header>
+<nav aria-label="Number of categories"><span>Choices</span></nav>
+<h1>Choose the missing preposition</h1>
+<footer><small id="count"></small></footer>
+<progress value="0" max="1" aria-label="Cards answered"></progress>
+<section id="board" aria-label="Swipe or tap an answer"></section>
+<section id="result" hidden></section>
+<p id="note" role="status"></p>
+<footer><button id="restart">Start again</button><small>Tap a choice or use its number key</small></footer>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const board=$('#board'),note=$('#note'),result=$('#result');
+const positions={
+  3:[8,4,6],4:[8,4,6,2],5:[8,4,6,1,3],6:[7,9,4,6,1,3],
+  7:[7,8,9,4,6,1,3],8:[7,8,9,4,6,1,2,3]
+};
+const answers={7:'at',8:'in',9:'by',4:'for',6:'of',1:'from',2:'on',3:'to'};
+const prompts={
+  7:['good ___ maths','laugh ___ a joke'],
+  8:['interested ___ art','fluent ___ English'],
+  9:['multiply 3 ___ 4','divide 12 ___ 3'],
+  4:['wait ___ me','famous ___ its food'],
+  6:['proud ___ you','afraid ___ spiders'],
+  1:['apart ___ that','borrow ___ a friend'],
+  2:['depend ___ you','rely ___ friends'],
+  3:['listen ___ music','belong ___ me']
+};
+const vector=k=>[(k-1)%3-1,1-Math.floor((k-1)/3)];
+// Bound the angle even when a neighbouring keypad position is empty.
+function destination(x,y,keys,threshold){
+  const distance=Math.hypot(x,y);
+  if(distance<threshold)return 0;
+  const ranked=keys.map(k=>{
+    const [a,b]=vector(k);
+    const cosine=(x*a+y*b)/(distance*Math.hypot(a,b));
+    return {k,angle:Math.acos(Math.min(1,cosine))*180/Math.PI};
+  }).sort((a,b)=>a.angle-b.angle);
+  return ranked[0].angle<=42 && ranked[1].angle-ranked[0].angle>6 ? ranked[0].k : 0;
+}
+let keys,deck,index,card,drag,locked,timer,misses,round,initial;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function start(n,repeat=false){
+  clearTimeout(timer);
+  drag=null;
+  locked=false;
+  keys=positions[n];
+  if(repeat){deck=misses.map(m=>m.item);round++}
+  else{
+    round=1;
+    deck=keys.flatMap(k=>prompts[k].map(text=>({text,k})));
+    initial=null;
+  }
+  for(let i=deck.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [deck[i],deck[j]]=[deck[j],deck[i]];
+  }
+  misses=[];
+  index=0;
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(+b.textContent===n)));
+  board.hidden=false;
+  result.hidden=true;
+  note.textContent='Drag the card towards your answer and release.';
+  draw();
+}
+function draw(){
+  $('#count').textContent='Round '+round+'   ·   '+index+' / '+deck.length+' answered   ·   '+(index-misses.length)+' correct';
+  $('progress').max=deck.length;
+  $('progress').value=index;
+  board.replaceChildren();
+  if(index===deck.length){finish();return}
+  locked=false;
+  for(const k of keys){
+    const [x,y]=vector(k),b=document.createElement('button');
+    b.className='zone';
+    b.id='key'+k;
+    b.style.left=(50+x*36.5)+'%';
+    b.style.top=(50+y*38.5)+'%';
+    b.innerHTML='<span>'+k+'</span>'+answers[k];
+    b.onclick=()=>choose(k);
+    board.append(b);
+  }
+  for(let i=Math.min(2,deck.length-index-1);i>=0;i--){
+    card=document.createElement('div');
+    card.className='face';
+    if(i)card.style.transform='translateY('+i*4+'px) rotate('+(i===1?-4:5)+'deg)';
+    board.append(card);
+  }
+  card.id='card';
+  card.innerHTML='<small>SWIPE</small>'+deck[index].text;
+  card.onpointerdown=e=>{
+    if(locked||drag||e.button!==0||!e.isPrimary)return;
+    card.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,limit:board.clientWidth*.14};
+    card.classList.add('drag');
+    note.textContent='Return to the centre to cancel.';
+  };
+  card.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const x=e.clientX-drag.x,y=e.clientY-drag.y;
+    card.style.transform='translate('+x+'px,'+y+'px) rotate('+Math.max(-10,Math.min(10,x/15))+'deg)';
+    const target=destination(x,y,keys,drag.limit);
+    highlight(target);
+    note.textContent=target?'Release for “'+answers[target]+'”':'Move towards a choice or release to cancel.';
+  };
+  card.onpointerup=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const k=destination(e.clientX-drag.x,e.clientY-drag.y,keys,drag.limit);
+    if(!k){cancelDrag();return}
+    drag=null;
+    choose(k);
+  };
+  card.onpointercancel=card.onlostpointercapture=e=>{
+    if(drag && drag.id===e.pointerId)cancelDrag();
+  };
+}
+function highlight(k){
+  keys.forEach(i=>$('#key'+i).classList.toggle('active',i===k));
+}
+function cancelDrag(){
+  if(!drag)return;
+  drag=null;
+  card.classList.remove('drag');
+  card.style.transform='';
+  highlight(0);
+  note.textContent='Cancelled. Try again.';
+}
+function choose(k){
+  if(locked||drag||board.hidden||!keys.includes(k))return;
+  locked=true;
+  const item=deck[index],correct=k===item.k,[x,y]=vector(k);
+  if(!correct)misses.push({item,k});
+  highlight(k);
+  card.className='face '+(correct?'good':'bad');
+  const phrase=item.text.replace('___',answers[item.k]);
+  note.textContent=(correct?'Correct! ':'Try again later · ')+phrase;
+  const d=board.clientWidth*.37;
+  const end='translate('+x*d+'px,'+y*d+'px) scale(.38)';
+  if(!reduced.matches){
+    card.animate([{transform:getComputedStyle(card).transform,opacity:1},
+      {transform:end,opacity:.9,offset:.75},{transform:end,opacity:0}],
+      {duration:correct?340:500,easing:'ease-out',fill:'forwards'});
+  }
+  timer=setTimeout(()=>{index++;draw()},correct?360:790);
+}
+function finish(){
+  locked=true;
+  board.hidden=true;
+  result.hidden=false;
+  if(round===1)initial=(index-misses.length)+' / '+index;
+  result.innerHTML='<h2>'+(misses.length?'Review your answers':'Round complete')+'</h2><b>First attempt · '+initial+'</b>';
+  for(const {item,k} of misses){
+    const row=document.createElement('p');
+    row.textContent=item.text.replace('___',answers[item.k])+' · You chose “'+answers[k]+'”';
+    result.append(row);
+  }
+  if(misses.length){
+    const retry=document.createElement('button');
+    retry.textContent='Practise missed cards ('+misses.length+')';
+    retry.onclick=()=>start(keys.length,true);
+    result.append(retry);
+  }
+  note.textContent=misses.length?'':'All cards answered correctly this round.';
+}
+for(let n=3;n<=8;n++){
+  const b=document.createElement('button');
+  b.textContent=n;
+  b.onclick=()=>start(n);
+  $('nav').append(b);
+}
+$('#restart').onclick=()=>start(keys.length);
+window.addEventListener('blur',cancelDrag);
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||board.hidden)return;
+  if(e.key==='Escape')return cancelDrag();
+  const k=({ArrowUp:8,ArrowLeft:4,ArrowRight:6,ArrowDown:2})[e.key]||Number(e.key);
+  if(keys.includes(k)){e.preventDefault();choose(k)}
+});
+start(4);
+</script>
+</html>
+
