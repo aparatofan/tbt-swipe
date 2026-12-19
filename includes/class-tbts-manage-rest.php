@@ -372,6 +372,8 @@ class TBTS_Manage_Rest {
 		$cards = array();
 		foreach ( TBTS_DB::get_cards( $set->id ) as $card ) {
 			$cards[] = array(
+				'category_key' => $card->category_key ?? null,
+				'explanation'  => (string) ( $card->explanation ?? '' ),
 				'term'        => $card->term,
 				'ipa'         => $card->ipa,
 				'translation' => $card->translation,
@@ -384,6 +386,8 @@ class TBTS_Manage_Rest {
 				'id'          => (int) $set->id,
 				'title'       => $set->title,
 				'deckType'    => TBTS_DB::normalise_deck_type( $set->deck_type ),
+				'playMode'    => $set->play_mode ?? 'review',
+				'categories'  => json_decode( $set->categories ?? '[]', true ),
 				'frontFace'   => TBTS_DB::normalise_front_face( $set->front_face ),
 				'classId'     => $set->class_id ? (int) $set->class_id : 0,
 				'lessonId'    => $set->lesson_id ? (int) $set->lesson_id : 0,
@@ -533,7 +537,21 @@ class TBTS_Manage_Rest {
 			}
 		}
 
-		$cards = $this->sanitize_cards( $request->get_param( 'cards' ) );
+		$mode = $request->get_param( 'play_mode' );
+		$raw  = $request->get_param( 'cards' );
+		if ( 'categories' === $mode ) {
+			// TBTS_DB validates every answer against the deck's ordered labels.
+			if ( ! is_array( $raw ) || count( $raw ) > TBTS_Generator::HARD_MAX_CARDS ) {
+				return new WP_Error( 'tbts_invalid_cards', __( 'Check the number of cards.', 'tbt-swipe' ), array( 'status' => 400 ) );
+			}
+			$cards = $raw;
+			$attachment['categories'] = $request->get_param( 'categories' ) ?? array();
+		} else {
+			$cards = $this->sanitize_cards( $raw );
+		}
+		if ( null !== $mode ) {
+			$attachment['play_mode'] = $mode;
+		}
 		if ( is_wp_error( $cards ) ) {
 			return $cards;
 		}
