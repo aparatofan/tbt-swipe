@@ -115,7 +115,7 @@ class TBTS_Frontend {
 
 			<?php
 			/*
-			 * Edit mode announces itself: the same three stages, but every
+			 * Edit mode announces itself: the same four stages, but every
 			 * save lands on an existing deck. Cancel is a link, not a button,
 			 * because it does nothing but leave.
 			 */
@@ -226,13 +226,54 @@ class TBTS_Frontend {
 				</div>
 			</section>
 
-			<section class="tbt-stage" data-stage="2" data-state="active">
+				<section class="tbt-stage" data-stage="2" data-state="active">
+					<div class="tbt-stage-card">
+						<div class="tbt-stage-head">
+							<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 2.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Mode', 'tbt-swipe' ); ?></h2>
+						</div>
+						<div class="tbts-modes" role="radiogroup" aria-label="Play mode">
+							<label><input type="radio" name="tbts-play-mode" value="review" checked>
+								<span><strong>Review</strong>Swipe up for “I know” or down for “Not yet”.</span>
+							</label>
+							<label><input type="radio" name="tbts-play-mode" value="categories">
+								<span><strong>Categories</strong>Sort cards into 3–8 groups and practise missed answers.</span>
+							</label>
+						</div>
+					</div>
+				</section>
+				<section class="tbt-stage" data-stage="3" data-state="active">
 				<div class="tbt-stage-card">
 					<div class="tbt-stage-head">
-						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 2.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Content', 'tbt-swipe' ); ?></h2>
-						<p class="tbt-stage-sub"><?php esc_html_e( 'Add words, generate cards, edit and approve the outcome.', 'tbt-swipe' ); ?></p>
+						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 3.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Content', 'tbt-swipe' ); ?></h2>
+						<p data-role="review-hint" class="tbt-stage-sub"><?php esc_html_e( 'Add words, generate cards, edit and approve the outcome.', 'tbt-swipe' ); ?></p>
 					</div>
 
+						<div data-role="categories-editor" data-limit="<?php echo (int) TBTS_Generator::HARD_MAX_CARDS; ?>" hidden>
+							<p class="tbt-stage-sub">Add a category, then enter the cards that belong to it. Students see the explanation after answering.</p>
+							<div class="tbts-cat-toolbar">
+								<button type="button" class="tbt-btn tbt-btn--primary" data-role="add-category">+ Add category</button>
+								<span data-role="category-count" aria-live="polite"></span>
+							</div>
+							<div data-role="groups"></div>
+							<template data-role="category-template">
+								<section class="tbts-group">
+									<div class="tbts-cat-toolbar">
+										<label><span class="tbt-label"></span><input type="text" class="tbt-input" maxlength="60" placeholder="Category name"></label>
+										<button type="button" class="tbt-linkbtn" data-action="remove-group">Remove category</button>
+									</div>
+									<div class="tbts-items"></div>
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-action="add-item">+ Add card</button>
+								</section>
+							</template>
+							<template data-role="item-template">
+								<div class="tbts-item">
+									<label><span class="tbt-label">Card front</span><input class="tbt-input" type="text" maxlength="190" placeholder="Word, phrase or question"></label>
+									<label><span class="tbt-label">Explanation · optional</span><textarea rows="2" class="tbt-textarea" placeholder="Shown on the back of the card"></textarea></label>
+									<button type="button" class="tbt-linkbtn" data-action="remove-item">Remove card</button>
+								</div>
+							</template>
+						</div>
+						<div data-role="review-editor">
 					<div class="tbt-compose">
 						<div>
 							<div class="tbt-field">
@@ -401,6 +442,7 @@ class TBTS_Frontend {
 							</button>
 						</div>
 					</div>
+						</div>
 				</div>
 			</section>
 
@@ -414,10 +456,10 @@ class TBTS_Frontend {
 			 * starting point.
 			 */
 			?>
-			<section class="tbt-stage" data-stage="3" data-state="waiting">
+			<section class="tbt-stage" data-stage="4" data-state="waiting">
 				<div class="tbt-stage-card">
 					<div class="tbt-stage-head">
-						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 3.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Approve and share', 'tbt-swipe' ); ?></h2>
+						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 4.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Approve and share', 'tbt-swipe' ); ?></h2>
 						<p class="tbt-stage-sub" data-role="state-line"><?php esc_html_e( 'Not saved yet.', 'tbt-swipe' ); ?></p>
 					</div>
 
@@ -445,7 +487,7 @@ class TBTS_Frontend {
 			</section>
 
 			<?php
-			// Starting the next deck ends the whole flow rather than Stage 3,
+			// Starting the next deck ends the whole flow rather than Stage 4,
 			// so the button sits centred under the stage instead of inside
 			// its card. It follows the share panel's visibility.
 			?>
