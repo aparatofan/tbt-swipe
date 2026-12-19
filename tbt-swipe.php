@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TBT Swipe
  * Description:       Swipeable mobile vocabulary flashcard decks for live lessons. Teacher builds a set in wp-admin, AI fills in IPA, Polish translation and example sentences, students scan a QR code and swipe through the deck on their phones.
- * Version:           1.22.0-dev.5
+ * Version:           1.22.0-dev.6
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            TBT
@@ -12,8 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'TBTS_VERSION', '1.22.0-dev.5' );
-define( 'TBTS_DB_VERSION', '1.5' );
+define( 'TBTS_VERSION', '1.22.0-dev.6' );
+define( 'TBTS_DB_VERSION', '1.6' );
 define( 'TBTS_PLUGIN_FILE', __FILE__ );
 define( 'TBTS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TBTS_URL', plugin_dir_url( __FILE__ ) );
@@ -35,6 +35,7 @@ require_once TBTS_DIR . 'includes/class-tbts-api.php';
 require_once TBTS_DIR . 'includes/class-tbts-generator.php';
 require_once TBTS_DIR . 'includes/class-tbts-ajax.php';
 require_once TBTS_DIR . 'includes/class-tbts-admin.php';
+require_once TBTS_DIR . 'includes/class-tbts-attempts.php';
 require_once TBTS_DIR . 'includes/class-tbts-rest.php';
 require_once TBTS_DIR . 'includes/class-tbts-manage-rest.php';
 require_once TBTS_DIR . 'includes/class-tbts-shortcode.php';
@@ -76,6 +77,7 @@ add_action( 'plugins_loaded', function () {
 	TBTS_DB::maybe_upgrade();
 	TBTS_Capabilities::maybe_add_caps();
 
+	new TBTS_Attempts();
 	new TBTS_Rest();
 	new TBTS_Manage_Rest();
 	new TBTS_Shortcode();
