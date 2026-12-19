@@ -55,6 +55,11 @@ progress::-moz-progress-bar{background:var(--blue)}
 footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #e1e9f4;padding-top:5px}
 #note{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 #more,#help{display:none}
+@media(min-width:761px) and (min-height:571px){
+ :host{display:grid;place-items:center;box-sizing:border-box;padding:clamp(12px,3vh,32px) 20px;background:#eaf0f9}
+ main{width:min(100%,1080px);max-height:790px;background:white;border-radius:26px;box-shadow:0 8px 26px #18386614;overflow:hidden;padding-inline:clamp(20px,4vw,56px)}
+ #board{max-width:720px}
+}
 @media(max-width:760px),(max-height:570px){
  main{max-width:520px;padding:max(6px,env(safe-area-inset-top)) 0 max(6px,env(safe-area-inset-bottom))}
  header{display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 18px}
