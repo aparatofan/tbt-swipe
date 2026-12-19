@@ -328,6 +328,7 @@ class TBTS_Shortcode {
 			'tbts-deck',
 			'tbtsDeck',
 			$activity + $preview + array(
+				'categoriesUrl' => esc_url_raw( TBTS_URL . 'assets/js/categories.js?ver=' . TBTS_VERSION ),
 				'restBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/set/' ) ),
 				'learnerName' => $name,
 				'logo'     => esc_url_raw( TBTS_URL . 'assets/img/tbt-logo.png' ),
