@@ -192,6 +192,27 @@ class TBTS_Shortcode {
 		);
 	}
 
+	/*
+	 * TBT Hub's animated tree for the Categories header, through Hub's public
+	 * [tbt_tree] shortcode. Categories renders in a shadow root that the
+	 * page's copy of Hub's stylesheet cannot reach, so the stylesheet URL goes
+	 * along with the markup. Hub is optional: without it this is empty and the
+	 * game shows its static tree.
+	 */
+	private static function hub_tree() {
+		if ( ! shortcode_exists( 'tbt_tree' ) ) return array();
+		$styles = wp_styles();
+		if ( empty( $styles->registered['tbt-tree'] ) || ! $styles->registered['tbt-tree']->src ) return array();
+		$style  = $styles->registered['tbt-tree'];
+		$markup = do_shortcode( '[tbt_tree animate="yes"]' );
+		if ( '' === $markup ) return array();
+		$css = $style->ver ? add_query_arg( 'ver', $style->ver, $style->src ) : $style->src;
+		return array(
+			'markup' => $markup,
+			'css'    => esc_url_raw( $css ),
+		);
+	}
+
 	private static function student_url( $tag ) {
 		global $wpdb;
 		$url = apply_filters( 'tbts_' . $tag . '_url', '' );
@@ -352,6 +373,7 @@ class TBTS_Shortcode {
 				'restBase' => esc_url_raw( rest_url( TBTS_Rest::NS . '/set/' ) ),
 				'learnerName' => $name,
 				'logo'     => esc_url_raw( TBTS_URL . 'assets/img/tbt-logo.png' ),
+				'tree'     => self::hub_tree(),
 				// Baked into the page HTML, so on a stale page this is the
 				// *old* version — which is what makes the handshake in
 				// deck.js's load() work.
