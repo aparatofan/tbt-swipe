@@ -250,6 +250,35 @@ class TBTS_Frontend {
 
 						<div data-role="categories-editor" data-limit="<?php echo (int) TBTS_Generator::HARD_MAX_CARDS; ?>" hidden>
 							<p class="tbt-stage-sub">Add a category, then enter the cards that belong to it. Students see the explanation after answering.</p>
+							<div class="tbts-transfer">
+								<div class="tbts-cat-toolbar">
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-role="csv-open" aria-expanded="false">Import CSV or paste</button>
+									<button type="button" class="tbt-linkbtn" data-role="csv-export">Export CSV</button>
+									<button type="button" class="tbt-linkbtn" data-role="csv-template">Download template</button>
+								</div>
+								<div data-role="csv-panel" hidden>
+									<label class="tbt-label">Choose a UTF-8 CSV file
+										<input type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" data-role="csv-file">
+									</label>
+									<label class="tbt-label">Or paste rows from a spreadsheet
+										<textarea class="tbt-textarea" rows="5" spellcheck="false" data-role="csv-source" placeholder="item,category,explanation&#10;a promise,MAKE,Make a promise"></textarea>
+									</label>
+									<p class="tbt-help">One card per row. Use item, category and an optional explanation. Headers are optional. Commas, semicolons and tabs work. Put text containing separators in double quotes.</p>
+									<div class="tbts-cat-toolbar">
+										<label>Import method
+											<select class="tbt-select" data-role="csv-method">
+												<option value="add">Add to current cards</option>
+												<option value="replace">Replace all categories and cards</option>
+											</select>
+										</label>
+										<button type="button" class="tbt-btn tbt-btn--ghost" data-role="csv-preview">Preview rows</button>
+									</div>
+									<div data-role="csv-table"></div>
+									<button type="button" class="tbt-btn tbt-btn--primary" data-role="csv-apply" hidden>Import cards</button>
+									<button type="button" class="tbt-linkbtn" data-role="csv-cancel">Cancel</button>
+								</div>
+								<p data-role="csv-status" role="status" aria-live="polite"></p>
+							</div>
 							<div class="tbts-cat-toolbar">
 								<button type="button" class="tbt-btn tbt-btn--primary" data-role="add-category">+ Add category</button>
 								<span data-role="category-count" aria-live="polite"></span>
