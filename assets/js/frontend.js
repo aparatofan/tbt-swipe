@@ -303,7 +303,7 @@
 		var classUnavailable = false;
 		// The saved deck's status ('' before the first save, then 'draft' or
 		// 'published') and its student link ('' without a deck page). The
-		// whole of Stage 3 is drawn from these two by refreshApprove().
+		// whole of Stage 4 is drawn from these two by refreshApprove().
 		var deckStatus = '';
 		var deckUrl = '';
 		// The generate label, kept for the same reason: the spelling check
@@ -313,6 +313,132 @@
 		// the spelling check — either it came back clean, or the teacher saw
 		// the flags and chose to generate anyway.
 		var spellingChecked = false;
+
+		// Keep the two editors mounted so changing modes is reversible until save.
+		var groups = role( root, 'groups' );
+		var categoryEditor = role( root, 'categories-editor' );
+		var addCategory = role( root, 'add-category' );
+		var limit = Number( categoryEditor.dataset.limit );
+		var modes = root.querySelectorAll( '[name="tbts-play-mode"]' );
+		var savedMode = '';
+		var serial = 0;
+
+		function categoriesMode() {
+			return modes[1].checked;
+		}
+
+		function refreshGroups() {
+			var total = groups.children.length;
+			var count = 0;
+			Array.from( groups.children ).forEach( function ( group, i ) {
+				group.querySelector( '.tbt-label' ).textContent = 'Category ' + ( i + 1 );
+				group.querySelectorAll( '.tbts-item input' ).forEach( function ( input ) {
+					if ( input.value.trim() ) count++;
+				} );
+			} );
+			addCategory.disabled = total >= 8;
+			role( root, 'category-count' ).textContent = total + ' / 8 categories · ' + count + ' / ' + limit + ' cards';
+			syncStage4();
+		}
+
+		function addItem( group, card ) {
+			var item = role( root, 'item-template' ).content.firstElementChild.cloneNode( true );
+			group.querySelector( '.tbts-items' ).appendChild( item );
+			item.querySelector( 'input' ).value = card.term || '';
+			item.querySelector( 'textarea' ).value = card.explanation || '';
+			return item.querySelector( 'input' );
+		}
+
+		function addGroup( key, name, cards ) {
+			var group = role( root, 'category-template' ).content.firstElementChild.cloneNode( true );
+			group.dataset.key = key;
+			group.querySelector( 'input' ).value = name;
+			groups.appendChild( group );
+			( cards.length ? cards : [ {} ] ).forEach( function ( card ) { addItem( group, card ); } );
+			return group;
+		}
+
+		function newGroup() {
+			if ( groups.children.length >= 8 ) return;
+			var key;
+			do { key = 'group_' + ( ++serial ); } while ( groups.querySelector( '[data-key="' + key + '"]' ) );
+			var group = addGroup( key, '', [] );
+			refreshGroups();
+			return group;
+		}
+
+		function showMode() {
+			var active = categoriesMode();
+			categoryEditor.hidden = ! active;
+			role( root, 'review-editor' ).hidden = active;
+			role( root, 'review-hint' ).hidden = active;
+			if ( active && ! groups.children.length ) newGroup();
+			if ( ! active ) growAll();
+			root.querySelector( '[data-stage="2"]' ).setAttribute( 'data-state', 'active' );
+			refreshGroups();
+		}
+		modes.forEach( function ( input ) {
+			input.addEventListener( 'change', function () {
+				clearError( root );
+				saveStatus.textContent = '';
+				showMode();
+			} );
+		} );
+		addCategory.onclick = function () {
+			var group = newGroup();
+			if ( group ) group.querySelector( 'input' ).focus();
+		};
+		groups.addEventListener( 'input', refreshGroups );
+		groups.addEventListener( 'click', function ( event ) {
+			var button = event.target.closest( '[data-action]' );
+			if ( ! button ) return;
+			var group = button.closest( '.tbts-group' );
+			if ( 'add-item' === button.dataset.action ) {
+				addItem( group, {} ).focus();
+			} else {
+				var node = button.closest( '.tbts-item' ) || group;
+				var filled = Array.from( node.querySelectorAll( 'input,textarea' ) ).some( function ( field ) {
+					return field.value.trim();
+				} );
+				if ( filled && ! window.confirm( node === group ? 'Remove this category and its cards?' : 'Remove this card?' ) ) return;
+				node.remove();
+			}
+			refreshGroups();
+		} );
+
+		function readGroups( status ) {
+			var labels = Object.create( null );
+			var seen = new Set();
+			var cards = [];
+			function invalid( field, message ) {
+				field.focus();
+				field.setCustomValidity( message );
+				field.reportValidity();
+				field.setCustomValidity( '' );
+				return null;
+			}
+			for ( var group of groups.children ) {
+				var field = group.querySelector( 'input' );
+				var name = field.value.trim();
+				var key = group.dataset.key;
+				if ( ! name || seen.has( name.toLowerCase() ) ) return invalid( field, 'Give each category a unique name.' );
+				seen.add( name.toLowerCase() );
+				labels[key] = name;
+				var before = cards.length;
+				for ( var item of group.querySelectorAll( '.tbts-item' ) ) {
+					var front = item.querySelector( 'input' );
+					var term = front.value.trim();
+					var explanation = item.querySelector( 'textarea' ).value.trim();
+					if ( ! term && explanation ) return invalid( front, 'Add a card front for this explanation.' );
+					if ( ! term ) continue;
+					if ( cards.length >= limit ) return invalid( front, 'A deck can have up to ' + limit + ' cards.' );
+					cards.push( { term: term, explanation: explanation, category_key: key } );
+				}
+				if ( before === cards.length && 'published' === status ) return invalid( field, 'Add at least one card to each category before publishing.' );
+			}
+			if ( 'published' === status && seen.size < 3 ) return invalid( addCategory, 'Add at least three categories before publishing.' );
+			return { labels: labels, cards: cards };
+		}
 
 		terms.addEventListener( 'input', updateCount );
 		// Edited text is unchecked text. Any keystroke retires both the last
@@ -332,7 +458,7 @@
 		 * ------------------------------------------------------------ */
 
 		/**
-		 * Bring Stage 3 in line with the saved state, per
+		 * Bring Stage 4 in line with the saved state, per
 		 * docs/APPROVE-AND-SHARE-STANDARD.md §2: the state line, which of the
 		 * four actions show, the publish button's label, Preview's target,
 		 * and — published with a link only — the share panel and "Create
@@ -381,7 +507,7 @@
 			if ( resetRow ) {
 				resetRow.hidden = ! live;
 			}
-			syncStage3();
+			syncStage4();
 			return live;
 		}
 
@@ -396,18 +522,19 @@
 			}
 		}
 
-		/* Stage 3 holds the save buttons, so it is never "waiting" once there
+		/* Stage 4 holds the save buttons, so it is never "waiting" once there
 		   is a card to save. */
-		function syncStage3() {
-			var stage = root.querySelector( '[data-stage="3"]' );
+		function syncStage4() {
+			var stage = root.querySelector( '[data-stage="4"]' );
 			if ( ! stage ) {
 				return;
 			}
-			var hasCards = ! reviewPanel.hidden && reviewBody.children.length > 0;
+			var hasCards = categoriesMode() ? groups.children.length > 0 : ! reviewPanel.hidden && reviewBody.children.length > 0;
 			stage.setAttribute( 'data-state', hasCards ? ( 'published' === deckStatus ? 'done' : 'active' ) : 'waiting' );
 		}
 
 		function setBusy( busy ) {
+			modes.forEach( function ( input ) { input.disabled = busy; } );
 			[ saveDraftBtn, saveBtn, unpublishBtn ].forEach( function ( button ) {
 				if ( button ) {
 					button.disabled = busy;
@@ -536,13 +663,13 @@
 		 * @param {string} third  State for stage 3.
 		 */
 		function setStages( first, second, third ) {
-			[ first, second, third ].forEach( function ( state, index ) {
+			[ first, first, second, third ].forEach( function ( state, index ) {
 				var stage = root.querySelector( '[data-stage="' + ( index + 1 ) + '"]' );
 				if ( stage ) {
 					stage.setAttribute( 'data-state', state );
 				}
 			} );
-			syncStage3();
+			syncStage4();
 		}
 
 		/*
@@ -1046,7 +1173,7 @@
 				}
 			} );
 			// Removing the last row leaves nothing to save.
-			syncStage3();
+			syncStage4();
 		}
 
 		/* Every generated field is editable — this is the teacher's only
@@ -1148,17 +1275,22 @@
 			clearError( root );
 
 			var title = titleInput.value.trim();
-			var cards = collectCards();
+			var mode = categoriesMode() ? 'categories' : 'review';
+			var content = categoriesMode() ? readGroups( status ) : null;
+			if ( categoriesMode() && ! content ) return;
+			var cards = content ? content.cards : collectCards();
 
 			if ( ! title ) {
 				showError( root, i18n.needTitle );
 				titleInput.focus();
 				return;
 			}
-			if ( ! cards.length ) {
+			if ( ! cards.length && ! content ) {
 				showError( root, i18n.noCards );
 				return;
 			}
+
+			if ( savedMode && savedMode !== mode && ! window.confirm( 'Replace the saved deck with this mode and its cards? The previous cards will be removed.' ) ) return;
 
 			var wasPublished = !! editingId && 'published' === deckStatus;
 
@@ -1172,6 +1304,8 @@
 				level: currentLevel(),
 				english_type: currentType(),
 				front_face: currentFrontFace(),
+				play_mode: mode,
+				categories: content ? content.labels : {},
 				cards: cards,
 				status: status
 			};
@@ -1209,11 +1343,11 @@
 				// — same id, same link, same QR code — instead of leaving the
 				// teacher with a builder that can only make a second deck.
 				// "Create another deck" is what leaves.
+				savedMode = mode;
 				enterEditMode( data.id, title );
 				deckStatus = 'draft' === data.status ? 'draft' : 'published';
 				deckUrl = data.deckUrl || '';
-				// The cards stay in view.
-				reviewPanel.hidden = false;
+				if ( ! content ) reviewPanel.hidden = false;
 
 				var published = 'published' === deckStatus;
 				saveStatus.textContent = ! published
@@ -1274,6 +1408,10 @@
 		function reset() {
 			clearError( root );
 			leaveEditMode();
+			savedMode = '';
+			groups.replaceChildren();
+			modes[0].checked = true;
+			showMode();
 			titleInput.value = '';
 			terms.value = '';
 			// The textarea is empty again, so the last verdict no longer
@@ -1424,14 +1562,26 @@
 				}
 
 				reviewBody.innerHTML = '';
-				( data.cards || [] ).forEach( addRow );
+				groups.replaceChildren();
+				modes[ 'categories' === data.playMode ? 1 : 0 ].checked = true;
+				if ( categoriesMode() ) {
+					Object.entries( data.categories || {} ).forEach( function ( pair ) {
+						addGroup( pair[0], pair[1], ( data.cards || [] ).filter( function ( card ) {
+							return card.category_key === pair[0];
+						} ) );
+					} );
+				} else {
+					( data.cards || [] ).forEach( addRow );
+				}
+				savedMode = categoriesMode() ? 'categories' : ( data.cards && data.cards.length ? 'review' : '' );
+				showMode();
 
 				// A deck named in the library's create modal arrives with no
 				// cards. An empty "Check and fix" table with a Save button
 				// under it would put the last step first; what the teacher
 				// does next is compose and generate.
 				var hasCards = !! ( data.cards && data.cards.length );
-				reviewPanel.hidden = ! hasCards;
+				reviewPanel.hidden = categoriesMode() || ! hasCards;
 				deckStatus = 'published' === data.status ? 'published' : 'draft';
 				deckUrl = data.deckUrl || '';
 				if ( hasCards ) {
@@ -1449,6 +1599,7 @@
 			} );
 		}
 
+		showMode();
 		var editId = editParam();
 		if ( editId ) {
 			loadForEdit( editId );
