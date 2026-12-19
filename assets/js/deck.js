@@ -108,7 +108,23 @@
 		return null;
 	}
 
-	var recordReview = null;
+	var recordReview = null, summaryContext, reviewReceipt, firstUnknown, reviewRounds, reviewStarted;
+
+	function showSummary( target, model ) {
+		var options = Object.assign( {}, summaryContext, model );
+		import( cfg.summaryUrl ).then( function ( ui ) {
+			ui.show( target, options );
+		} ).catch( function ( error ) {
+			console.error( error );
+			var box = document.createElement( 'div' );
+			box.textContent = model.review ? 'Review complete' : 'First attempt · ' + model.initial + ' / ' + model.entries.length;
+			var next = document.createElement( 'button' );
+			next.textContent = model.entries.some( function ( c ) { return c.pending; } ) ? 'Practise missed cards' : 'Play again';
+			next.onclick = function () { box.remove(); model.again(); };
+			box.appendChild( next );
+			target.appendChild( box );
+		} );
+	}
 
 	function attemptRequest( action, body ) {
 		var headers = { 'Content-Type': 'application/json' };
@@ -211,15 +227,20 @@
 					return;
 				}
 				if ( ! preview && cfg.attemptNonce && ! data.attempt ) throw { load: true };
+				summaryContext = { title:data.title, signed:!!data.attempt, preview:preview, links:cfg };
 				if ( data.play_mode === 'categories' ) {
 					return import( cfg.categoriesUrl ).then( function ( player ) {
-						return player.mount( root, data, preview ? null : recorder( data, slug ) );
+						return player.mount( root, data, preview ? null : recorder( data, slug ), showSummary );
 					} );
 				}
 				// A deck the server saved before this option existed answers
 				// 'term', which is how it has always played.
 				frontFace = 'translation' === data.front_face ? 'translation' : 'term';
 				fullDeck = data.cards.slice();
+				reviewStarted = Date.now();
+				reviewRounds = 0;
+				firstUnknown = [];
+				reviewReceipt = {};
 				recordReview = data.attempt ? recorder( data, slug ) : null;
 
 				startPresence();
@@ -731,7 +752,7 @@
 
 		var card = current.card;
 		var cardEl = current.el;
-		if ( recordReview ) await recordReview( fullDeck.indexOf( card ), dir );
+		if ( recordReview ) reviewReceipt = await recordReview( fullDeck.indexOf( card ), dir );
 		// null on the keyboard and zone-button paths, which is the signal to
 		// fall back to a seeded slot.
 		var dragX = typeof current.dragX === 'number' ? current.dragX : null;
@@ -947,6 +968,8 @@
 	var BEAT_HOLD = 900;   // ms the score holds before anything moves
 
 	function endRound() {
+		if ( ! reviewRounds ) firstUnknown = unknown.slice();
+		reviewRounds++;
 		// On the table the heap is the material for the deal, so the stage
 		// survives; everywhere else the round is torn down as before.
 		var dealing = isDesktop() && heap.length > 0;
@@ -1069,42 +1092,17 @@
 	   and an account with neither a first nor a display name simply gets the
 	   greeting without one. */
 	function renderAllKnown() {
-		// Completion is recorded with the final answer on the server.
 		stopPresence();
-
-		var name = typeof cfg.learnerName === 'string' ? cfg.learnerName : '';
-
-		var end = el( 'div', 'tbts-end tbts-celebrate' );
-		if ( ! reducedMotion ) {
-			end.classList.add( 'is-entrance' );
-		}
-
-		var beat = buildBeat(
-			buildPraiseHead( pickPraise(), name ),
-			fmt( i18n.allLine, [ fullDeck.length, plural( fullDeck.length ) ] ),
-			i18n.allSub
-		);
-		beat.insertBefore( buildMedal(), beat.firstChild );
-		end.appendChild( beat );
-
-		var restart = el( 'button', 'tbts-again' );
-		restart.type = 'button';
-		restart.textContent = i18n.restart;
-		restart.addEventListener( 'click', function () {
-			if ( recordReview ) { window.location.reload(); return; }
-			startRound( fullDeck.slice() );
+		root.replaceChildren();
+		showSummary( root, {
+			review:true, rounds:reviewRounds - 1, started:reviewStarted, receipt:reviewReceipt,
+			initial:fullDeck.length - firstUnknown.length,
+			entries:fullDeck.map( function ( card ) {
+				return { front:card.term, answer:card.translation, explanation:card.example,
+					missed:firstUnknown.indexOf( card ) >= 0, pending:false };
+			} ),
+			again:function () { window.location.reload(); }
 		} );
-
-		var actions = el( 'div', 'tbts-end-actions' );
-		actions.appendChild( restart );
-		end.appendChild( actions );
-
-		root.appendChild( end );
-
-		// Reduced motion gets the same celebration, held still.
-		if ( ! reducedMotion ) {
-			fireFireworks();
-		}
 	}
 
 	/* ---- The praise heading ----
