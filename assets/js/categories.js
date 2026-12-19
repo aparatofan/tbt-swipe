@@ -1,5 +1,5 @@
 // Lazy-loaded only for Categories. Teacher text is inserted via textContent.
-export async function mount(root,data){
+export async function mount(root,data,record){
   if(window.FontFace){
     const face=new FontFace('TBTSOswald','url('+fontUrl+')');
     try{document.fonts.add(await face.load())}catch{ /* use fallback sans-serif */ }
@@ -134,8 +134,8 @@ if(!layout){
 }
 const targets=new Map(labels.map(([id],i)=>[id,layout[i]]));
 const answers=Object.fromEntries(labels.map(([,label],i)=>[layout[i],label]));
-const items=data.cards.map(c=>({text:c.term,k:targets.get(c.category_key),explanation:c.explanation}));
-if(items.some(item=>!item.k))throw new Error('Unassigned answer');
+const items=data.cards.map((c,slot)=>({slot,text:c.term,k:targets.get(c.category_key),explanation:c.explanation}));
+if(!record && items.some(item=>!item.k))throw new Error('Unassigned answer');
 function vector(k){
   const [x,y]=centers[keys.length][keys.indexOf(k)];
   return [(x-50)/37,(y-50)*board.clientHeight/board.clientWidth/37];
@@ -229,10 +229,22 @@ function cancelDrag(){
   highlight(0);
   note.textContent='Cancelled. Try again.';
 }
-function choose(k){
+async function choose(k){
   if(locked||drag||board.hidden||!keys.includes(k))return;
   locked=true;
-  const item=deck[index],correct=k===item.k,[x,y]=vector(k);
+  const item=deck[index],[x,y]=vector(k);
+  let correct=k===item.k;
+  if(record){
+    highlight(k);
+    $('#restart').disabled=true;
+    note.textContent='Checking “'+answers[k]+'”…';
+    const receipt=await record(item.slot,labels[keys.indexOf(k)][0]);
+    $('#restart').disabled=false;
+    item.k=targets.get(receipt.category_key);
+    item.explanation=receipt.explanation;
+    correct=receipt.correct;
+    if(receipt.score!=null)initial=receipt.score+' / '+receipt.total;
+  }
   if(!correct)misses.push({item,k});
   highlight(k);
   card.className='face '+(correct?'good':'bad');
@@ -263,7 +275,7 @@ function finish(){
   locked=true;
   board.hidden=true;
   result.hidden=false;
-  if(round===1)initial=(index-misses.length)+' / '+index;
+  if(round===1 && initial==null)initial=(index-misses.length)+' / '+index;
   result.innerHTML='<h2>'+(misses.length?'Review your answers':'Round complete')+'</h2><b>First attempt · '+initial+'</b>';
   for(const {item,k} of misses){
     const row=document.createElement('p');
@@ -291,7 +303,7 @@ function fit(){
   }
 }
 new ResizeObserver(fit).observe(board);
-$('#restart').onclick=()=>start(keys.length);
+$('#restart').onclick=()=>data.attempt ? window.location.reload() : start(keys.length);
 window.addEventListener('blur',cancelDrag);
 window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||board.hidden)return;
