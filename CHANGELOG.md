@@ -1,5 +1,9 @@
 # Changelog — TBT Swipe
 
+## 1.22.5 — unreleased
+
+- Desktop Categories header now uses the shared TBT hero (Roboto Slab eyebrow and subtitle, Roboto Mono title, blue gradient, white tree). The game panel matches the teacher stage cards with a 5px burgundy rule, sits further below the header, and its board uses the full 1080px panel with the card kept portrait.
+
 ## 1.22.4 — unreleased
 
 - Give desktop Categories a separate Drag & Drop style header and a burgundy top rule on the game panel. Keep the compact phone header and prevent the options icon from wrapping.
