@@ -830,9 +830,8 @@
 				saveDraftBtn.hidden = published;
 			}
 			if ( previewLink ) {
-				// A draft is only playable through the owner-only preview;
-				// a published deck previews as the very link students get.
-				var target = deckUrl ? ( published ? deckUrl : previewHref( deckUrl ) ) : '';
+				// Even a published preview must stay out of student attempts.
+				var target = deckUrl ? previewHref( deckUrl ) : '';
 				previewLink.hidden = ! saved || ! target;
 				previewLink.href = target || '#';
 			}
