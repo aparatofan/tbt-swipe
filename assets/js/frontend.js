@@ -671,6 +671,127 @@
 			message( 'Imported ' + count + ' cards. Review them below, then save your deck.' );
 		};
 
+		function ai( name ) { return role( root, 'ai-' + name ); }
+		var aiVersion = 0;
+		var suggestions = [];
+		function clearSuggestions() {
+			suggestions = [];
+			ai( 'results' ).replaceChildren();
+			ai( 'review' ).hidden = true;
+			ai( 'status' ).textContent = '';
+		}
+		function resetAI() {
+			aiVersion++;
+			clearSuggestions();
+			ai( 'panel' ).open = false;
+			ai( 'task' ).value = 'topic';
+			[ 'items', 'topic', 'labels' ].forEach( function ( key ) { ai( key ).value = ''; } );
+			[ 'groups', 'count' ].forEach( function ( key ) { ai( key ).value = ai( key ).defaultValue; } );
+			ai( 'generate' ).disabled = false;
+			showAI();
+		}
+		function aiLines( text ) {
+			return text.split( /\r?\n/ ).map( function ( line ) { return line.trim(); } ).filter( Boolean );
+		}
+		function showAI() {
+			var task = ai( 'task' ).value;
+			ai( 'label-wrap' ).hidden = task === 'topic';
+			ai( 'item-wrap' ).hidden = task !== 'sort';
+			ai( 'suggest' ).hidden = task !== 'sort';
+			ai( 'optional' ).hidden = task === 'topic';
+			ai( 'count-wrap' ).hidden = task === 'sort';
+			ai( 'group-wrap' ).hidden = task === 'fill' || ( task === 'sort' && !! ai( 'labels' ).value.trim() );
+			ai( 'level' ).value = currentLevel();
+			ai( 'type' ).value = currentType();
+		}
+		ai( 'panel' ).ontoggle = showAI;
+		ai( 'labels' ).oninput = showAI;
+		ai( 'task' ).onchange = function () {
+			if ( ! ai( 'labels' ).value.trim() ) {
+				ai( 'labels' ).value = Array.from( groups.children, function ( group ) {
+					return group.querySelector( 'input' ).value.trim();
+				} ).filter( Boolean ).join( '\n' );
+			}
+			showAI();
+		};
+		ai( 'level' ).onchange = function () {
+			setLevel( this.value );
+			levelChosenByHand = true;
+			showLevelNote( '' );
+		};
+		ai( 'type' ).onchange = function () { setType( this.value ); };
+		ai( 'discard' ).onclick = clearSuggestions;
+		ai( 'generate' ).onclick = async function () {
+			var task = ai( 'task' ).value;
+			var labels = task === 'topic' ? [] : aiLines( ai( 'labels' ).value );
+			var items = task === 'sort' ? aiLines( ai( 'items' ).value ) : [];
+			var count = task === 'sort' ? items.length : Number( ai( 'count' ).value );
+			var n = labels.length || Number( ai( 'groups' ).value );
+			var topic = ai( 'topic' ).value.trim();
+			var status = ai( 'status' );
+			if ( task === 'topic' && ! topic ) {
+				status.textContent = 'Enter a topic or instructions.';
+				ai( 'topic' ).focus();
+				return;
+			}
+			if ( ! Number.isInteger( n ) || n < 3 || n > 8 || ( task === 'fill' && ! labels.length ) ||
+				new Set( labels.map( fold ) ).size !== labels.length ) {
+				status.textContent = 'Choose 3 to 8 distinct categories.';
+				return;
+			}
+			var min = task === 'sort' && labels.length ? 1 : n;
+			if ( ! Number.isInteger( count ) || count < min || count > Number( ai( 'count' ).max ) ) {
+				status.textContent = 'Use between ' + min + ' and ' + ai( 'count' ).max + ' cards.';
+				return;
+			}
+			if ( suggestions.length && ! window.confirm( 'Generate a new set of suggestions? This replaces the previous suggestions if successful.' ) ) return;
+			var ticket = ++aiVersion;
+			this.disabled = true;
+			status.textContent = 'Generating ' + count + ' cards…';
+			try {
+				var data = await request( 'generate-categories', { method: 'POST', body: {
+					task: task, topic: topic, labels: labels.join( '\n' ), items: items.join( '\n' ),
+					count: count, groups: n, level: ai( 'level' ).value, english_type: ai( 'type' ).value
+				} } );
+				if ( ticket !== aiVersion ) return;
+				if ( ! Array.isArray( data.cards ) || ! data.cards.length ) throw Error( 'No cards returned.' );
+				clearSuggestions();
+				suggestions = data.cards;
+				suggestions.forEach( function ( card ) {
+					var row = document.createElement( 'div' );
+					row.className = 'tbts-ai-row';
+					var title = document.createElement( 'strong' );
+					title.textContent = card.item + ' → ' + card.category;
+					row.appendChild( title );
+					if ( card.uncertain ) {
+						var flag = document.createElement( 'mark' );
+						flag.textContent = 'Check this answer';
+						row.append( flag, ' ' );
+					}
+					row.append( card.explanation );
+					ai( 'results' ).appendChild( row );
+				} );
+				status.textContent = suggestions.length + ' suggestions. Check the answers, then preview and edit the rows before importing.' +
+					( Number.isInteger( data.remaining ) ? ' Generations left today: ' + data.remaining : '' );
+				ai( 'review' ).hidden = false;
+			} catch ( error ) {
+				if ( ticket === aiVersion ) status.textContent = error.message || 'Generation failed. Please try again.';
+			} finally {
+				if ( ticket === aiVersion ) this.disabled = false;
+			}
+		};
+		ai( 'use' ).onclick = function () {
+			if ( source.value.trim() && ! window.confirm( 'Replace the text in the import preview? Your deck will stay unchanged.' ) ) return;
+			closeImport();
+			source.value = 'item,category,explanation\n' + suggestions.map( function ( card ) {
+				return [ card.item, card.category, card.explanation ].map( escapeCell ).join( ',' );
+			} ).join( '\n' );
+			csv( 'panel' ).hidden = false;
+			csv( 'open' ).setAttribute( 'aria-expanded', 'true' );
+			previewRows();
+			source.focus();
+		};
+
 		terms.addEventListener( 'input', updateCount );
 		// Edited text is unchecked text. Any keystroke retires both the last
 		// verdict and the panel showing it.
@@ -982,6 +1103,7 @@
 		}
 
 		function setLevel( band ) {
+			ai( 'level' ).value = band;
 			Array.prototype.forEach.call( levelInputs, function ( input ) {
 				input.checked = input.value === band;
 			} );
@@ -1639,6 +1761,7 @@
 		function reset() {
 			clearError( root );
 			leaveEditMode();
+			resetAI();
 			closeImport();
 			savedMode = '';
 			groups.replaceChildren();
@@ -1756,6 +1879,7 @@
 		function loadForEdit( id ) {
 			request( 'sets/' + encodeURIComponent( id ) ).then( function ( data ) {
 				closeImport();
+				resetAI();
 				enterEditMode( id, data.title || '' );
 
 				titleInput.value = data.title || '';
