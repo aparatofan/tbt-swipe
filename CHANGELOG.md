@@ -1,5 +1,10 @@
 # Changelog — TBT Swipe
 
+## 1.22.6 — unreleased
+
+- Desktop Categories header goes back to the Drag & Drop fade to white, keeping the shared hero type and spacing. With TBT Hub active it shows Hub's animated tree, which blooms on load and again on hover; without Hub it shows the static tree.
+- Explanation side (desktop and phone): the category word is gone, leaving the explanation; the result mark is green for correct and red for not quite; the button reads "Next" (or "See results") and has a hover state; Space or Enter moves on.
+
 ## 1.22.5 — unreleased
 
 - Desktop Categories header now uses the shared TBT hero (Roboto Slab eyebrow and subtitle, Roboto Mono title, blue gradient, white tree). The game panel matches the teacher stage cards with a 5px burgundy rule, sits further below the header, and its board uses the full 1080px panel with the card kept portrait.
