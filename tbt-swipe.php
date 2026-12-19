@@ -13,7 +13,7 @@
 defined( 'ABSPATH' ) || exit;
 
 define( 'TBTS_VERSION', '1.21.0' );
-define( 'TBTS_DB_VERSION', '1.4' );
+define( 'TBTS_DB_VERSION', '1.5' );
 define( 'TBTS_PLUGIN_FILE', __FILE__ );
 define( 'TBTS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TBTS_URL', plugin_dir_url( __FILE__ ) );
