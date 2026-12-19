@@ -18,7 +18,28 @@ class TBTS_Manage_Rest {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
+	public function generate_categories( WP_REST_Request $request ) {
+		$id = get_current_user_id();
+		$cards = TBTS_Generator::generate_categories( (array) $request->get_json_params(), $id );
+		if ( is_wp_error( $cards ) ) {
+			return $cards;
+		}
+		return rest_ensure_response( array(
+			'cards'     => $cards,
+			'remaining' => TBTS_Generator::generations_remaining( $id ),
+		) );
+	}
+
 	public function register_routes() {
+		register_rest_route(
+			self::NS,
+			'/manage/generate-categories',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => array( $this, 'can_manage' ),
+				'callback'            => array( $this, 'generate_categories' ),
+			)
+		);
 		// The class ID is a path segment rather than a query parameter: with
 		// plain permalinks rest_url() returns ?rest_route=..., and appending a
 		// second query string to that would not survive.
