@@ -114,6 +114,59 @@
 		return null;
 	}
 
+	var recordReview = null;
+
+	function attemptRequest( action, body ) {
+		var headers = { 'Content-Type': 'application/json' };
+		if ( cfg.attemptNonce ) headers['X-WP-Nonce'] = cfg.attemptNonce;
+		var controller = new AbortController();
+		var timeout = setTimeout( function () { controller.abort(); }, 15000 );
+		return fetch( cfg.attemptBase + action, {
+			method: 'POST', credentials: 'same-origin', cache: 'no-store',
+			headers: headers, body: JSON.stringify( body ), signal: controller.signal
+		} ).finally( function () { clearTimeout( timeout ); } );
+	}
+
+	// Freeze the current choice on network failure. A retry sends the identical
+	// sequence and answer, including when only the original response was lost.
+	function recorder( data, slug ) {
+		var sequence = 0;
+		return function ( index, choice ) {
+			var body = data.attempt
+				? { attempt: data.attempt, sequence: sequence + 1, index: index, choice: choice }
+				: { slug: slug, revision: data.revision, index: index, choice: choice };
+			function send() {
+				return attemptRequest( data.attempt ? 'answer' : 'practice', body )
+					.then( function ( r ) {
+						if ( ! r.ok ) throw { status: r.status };
+						return r.json();
+					} ).then( function ( receipt ) {
+						sequence++;
+						return receipt;
+					} ).catch( function ( error ) {
+						return new Promise( function ( resolve ) {
+							var panel = document.createElement( 'div' );
+							panel.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#fff;display:grid;place-content:center;text-align:center;padding:24px;color:#183866';
+							panel.setAttribute( 'role', 'alert' );
+							var stale = [400,401,403,404,409].includes( error.status );
+							panel.textContent = stale ? 'This session is no longer available.' : 'Connection interrupted. Your answer is waiting.';
+							var retry = document.createElement( 'button' );
+							retry.textContent = stale ? 'Reload deck' : 'Retry answer';
+							retry.onclick = function () {
+								panel.remove();
+								if ( stale ) window.location.reload();
+								else resolve( send() );
+							};
+							panel.appendChild( retry );
+							root.appendChild( panel );
+							retry.focus();
+						} );
+					} );
+			}
+			return send();
+		};
+	}
+
 	function load( slug, preview ) {
 		var request;
 
@@ -133,6 +186,8 @@
 				credentials: 'same-origin',
 				cache: 'no-store'
 			} );
+		} else if ( cfg.attemptNonce ) {
+			request = attemptRequest( 'start', { slug: slug } );
 		} else {
 			request = fetch( cfg.restBase + encodeURIComponent( slug ), {
 				headers: { 'Accept': 'application/json' },
@@ -161,15 +216,17 @@
 				if ( reloadIfStale( data.plugin_version ) ) {
 					return;
 				}
+				if ( ! preview && cfg.attemptNonce && ! data.attempt ) throw { load: true };
 				if ( data.play_mode === 'categories' ) {
 					return import( cfg.categoriesUrl ).then( function ( player ) {
-						return player.mount( root, data );
+						return player.mount( root, data, preview ? null : recorder( data, slug ) );
 					} );
 				}
 				// A deck the server saved before this option existed answers
 				// 'term', which is how it has always played.
 				frontFace = 'translation' === data.front_face ? 'translation' : 'term';
 				fullDeck = data.cards.slice();
+				recordReview = data.attempt ? recorder( data, slug ) : null;
 
 				// The clock starts when the deck is about to show its first
 				// card, not when the page loaded: a slow fetch is not study
@@ -678,7 +735,7 @@
 	}
 
 	/* ---- Commit a decision ---- */
-	function commit( dir ) {
+	async function commit( dir ) {
 		if ( ! current || current.locked ) {
 			return;
 		}
@@ -687,6 +744,7 @@
 
 		var card = current.card;
 		var cardEl = current.el;
+		if ( recordReview ) await recordReview( fullDeck.indexOf( card ), dir );
 		// null on the keyboard and zone-button paths, which is the signal to
 		// fall back to a seeded slot.
 		var dragX = typeof current.dragX === 'number' ? current.dragX : null;
@@ -1049,6 +1107,7 @@
 		restart.type = 'button';
 		restart.textContent = i18n.restart;
 		restart.addEventListener( 'click', function () {
+			if ( recordReview ) { window.location.reload(); return; }
 			startRound( fullDeck.slice() );
 		} );
 
