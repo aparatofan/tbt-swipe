@@ -49,7 +49,7 @@ class TBTS_Rest {
 			);
 		}
 
-		return rest_ensure_response( self::deck_payload( $set ) );
+		return rest_ensure_response( TBTS_Attempts::student_view( self::deck_payload( $set ) ) );
 	}
 
 	/**
