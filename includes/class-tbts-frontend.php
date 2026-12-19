@@ -115,7 +115,7 @@ class TBTS_Frontend {
 
 			<?php
 			/*
-			 * Edit mode announces itself: the same three stages, but every
+			 * Edit mode announces itself: the same four stages, but every
 			 * save lands on an existing deck. Cancel is a link, not a button,
 			 * because it does nothing but leave.
 			 */
@@ -226,13 +226,134 @@ class TBTS_Frontend {
 				</div>
 			</section>
 
-			<section class="tbt-stage" data-stage="2" data-state="active">
+				<section class="tbt-stage" data-stage="2" data-state="active">
+					<div class="tbt-stage-card">
+						<div class="tbt-stage-head">
+							<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 2.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Mode', 'tbt-swipe' ); ?></h2>
+						</div>
+						<div class="tbts-modes" role="radiogroup" aria-label="Play mode">
+							<label><input type="radio" name="tbts-play-mode" value="review" checked>
+								<span><strong>Review</strong>Swipe up for “I know” or down for “Not yet”.</span>
+							</label>
+							<label><input type="radio" name="tbts-play-mode" value="categories">
+								<span><strong>Categories</strong>Sort cards into 3–8 groups and practise missed answers.</span>
+							</label>
+						</div>
+					</div>
+				</section>
+				<section class="tbt-stage" data-stage="3" data-state="active">
 				<div class="tbt-stage-card">
 					<div class="tbt-stage-head">
-						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 2.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Content', 'tbt-swipe' ); ?></h2>
-						<p class="tbt-stage-sub"><?php esc_html_e( 'Add words, generate cards, edit and approve the outcome.', 'tbt-swipe' ); ?></p>
+						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 3.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Content', 'tbt-swipe' ); ?></h2>
+						<p data-role="review-hint" class="tbt-stage-sub"><?php esc_html_e( 'Add words, generate cards, edit and approve the outcome.', 'tbt-swipe' ); ?></p>
 					</div>
 
+						<div data-role="categories-editor" data-limit="<?php echo (int) TBTS_Generator::HARD_MAX_CARDS; ?>" hidden>
+							<p class="tbt-stage-sub">Add a category, then enter the cards that belong to it. Students see the explanation after answering.</p>
+							<details class="tbts-ai" data-role="ai-panel">
+								<summary>Generate with AI</summary>
+								<div class="tbts-ai-grid">
+									<label class="tbt-label">Activity
+										<select class="tbt-select" data-role="ai-task">
+											<option value="topic">Create a complete exercise</option>
+											<option value="fill">Fill my categories</option>
+											<option value="sort">Sort my vocabulary</option>
+										</select>
+									</label>
+									<label class="tbt-label">Level
+										<select class="tbt-select" data-role="ai-level">
+											<?php foreach ( $level_names as $band => $name ) : ?>
+												<option value="<?php echo esc_attr( $band ); ?>"><?php echo esc_html( $band ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</label>
+									<label class="tbt-label">English
+										<select class="tbt-select" data-role="ai-type">
+											<?php foreach ( $type_labels as $type => $label ) : ?>
+												<option value="<?php echo esc_attr( $type ); ?>"><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</label>
+								</div>
+								<label class="tbt-label">Topic or instructions <span data-role="ai-optional" hidden>· optional</span>
+									<textarea class="tbt-textarea" rows="2" data-role="ai-topic" maxlength="1000" placeholder="Business collocations with make, do, take and get"></textarea>
+								</label>
+								<label class="tbt-label" data-role="ai-label-wrap" hidden>Category names · one per line <span data-role="ai-suggest" hidden>· leave blank for suggestions</span>
+									<textarea class="tbt-textarea" rows="4" data-role="ai-labels" placeholder="MAKE&#10;DO&#10;TAKE&#10;GET"></textarea>
+								</label>
+								<label class="tbt-label" data-role="ai-item-wrap" hidden>Vocabulary · one item per line
+									<textarea class="tbt-textarea" rows="5" data-role="ai-items" placeholder="a promise&#10;your homework&#10;a break&#10;ready"></textarea>
+								</label>
+								<div class="tbts-cat-toolbar">
+									<label class="tbt-label" data-role="ai-group-wrap">Categories
+										<input type="number" class="tbt-input" data-role="ai-groups" min="3" max="8" value="4">
+									</label>
+									<label class="tbt-label" data-role="ai-count-wrap">Total cards · up to <?php echo (int) $max; ?>
+										<input type="number" class="tbt-input" data-role="ai-count" min="3" max="<?php echo (int) $max; ?>" value="<?php echo min( 12, (int) $max ); ?>">
+									</label>
+								</div>
+								<p class="tbt-help">This sends the exercise inputs to Swipe’s AI service. A successful request uses one generation. Review the answers before adding them.</p>
+								<button type="button" class="tbt-btn tbt-btn--primary" data-role="ai-generate">Generate cards</button>
+								<p role="status" aria-live="polite" data-role="ai-status"></p>
+								<div data-role="ai-review" hidden>
+									<div data-role="ai-results"></div>
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-role="ai-use">Preview import</button>
+									<button type="button" class="tbt-linkbtn" data-role="ai-discard">Discard suggestions</button>
+								</div>
+							</details>
+							<div class="tbts-transfer">
+								<div class="tbts-cat-toolbar">
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-role="csv-open" aria-expanded="false">Import CSV or paste</button>
+									<button type="button" class="tbt-linkbtn" data-role="csv-export">Export CSV</button>
+									<button type="button" class="tbt-linkbtn" data-role="csv-template">Download template</button>
+								</div>
+								<div data-role="csv-panel" hidden>
+									<label class="tbt-label">Choose a UTF-8 CSV file
+										<input type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" data-role="csv-file">
+									</label>
+									<label class="tbt-label">Or paste rows from a spreadsheet
+										<textarea class="tbt-textarea" rows="5" spellcheck="false" data-role="csv-source" placeholder="item,category,explanation&#10;a promise,MAKE,Make a promise"></textarea>
+									</label>
+									<p class="tbt-help">One card per row. Use item, category and an optional explanation. Headers are optional. Commas, semicolons and tabs work. Put text containing separators in double quotes.</p>
+									<div class="tbts-cat-toolbar">
+										<label>Import method
+											<select class="tbt-select" data-role="csv-method">
+												<option value="add">Add to current cards</option>
+												<option value="replace">Replace all categories and cards</option>
+											</select>
+										</label>
+										<button type="button" class="tbt-btn tbt-btn--ghost" data-role="csv-preview">Preview rows</button>
+									</div>
+									<div data-role="csv-table"></div>
+									<button type="button" class="tbt-btn tbt-btn--primary" data-role="csv-apply" hidden>Import cards</button>
+									<button type="button" class="tbt-linkbtn" data-role="csv-cancel">Cancel</button>
+								</div>
+								<p data-role="csv-status" role="status" aria-live="polite"></p>
+							</div>
+							<div class="tbts-cat-toolbar">
+								<button type="button" class="tbt-btn tbt-btn--primary" data-role="add-category">+ Add category</button>
+								<span data-role="category-count" aria-live="polite"></span>
+							</div>
+							<div data-role="groups"></div>
+							<template data-role="category-template">
+								<section class="tbts-group">
+									<div class="tbts-cat-toolbar">
+										<label><span class="tbt-label"></span><input type="text" class="tbt-input" maxlength="60" placeholder="Category name"></label>
+										<button type="button" class="tbt-linkbtn" data-action="remove-group">Remove category</button>
+									</div>
+									<div class="tbts-items"></div>
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-action="add-item">+ Add card</button>
+								</section>
+							</template>
+							<template data-role="item-template">
+								<div class="tbts-item">
+									<label><span class="tbt-label">Card front</span><input class="tbt-input" type="text" maxlength="190" placeholder="Word, phrase or question"></label>
+									<label><span class="tbt-label">Explanation · optional</span><textarea rows="2" class="tbt-textarea" placeholder="Shown on the back of the card"></textarea></label>
+									<button type="button" class="tbt-linkbtn" data-action="remove-item">Remove card</button>
+								</div>
+							</template>
+						</div>
+						<div data-role="review-editor">
 					<div class="tbt-compose">
 						<div>
 							<div class="tbt-field">
@@ -401,6 +522,7 @@ class TBTS_Frontend {
 							</button>
 						</div>
 					</div>
+						</div>
 				</div>
 			</section>
 
@@ -414,10 +536,10 @@ class TBTS_Frontend {
 			 * starting point.
 			 */
 			?>
-			<section class="tbt-stage" data-stage="3" data-state="waiting">
+			<section class="tbt-stage" data-stage="4" data-state="waiting">
 				<div class="tbt-stage-card">
 					<div class="tbt-stage-head">
-						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 3.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Approve and share', 'tbt-swipe' ); ?></h2>
+						<h2 class="tbt-stage-title"><b><?php esc_html_e( 'Stage 4.', 'tbt-swipe' ); ?></b> <?php esc_html_e( 'Approve and share', 'tbt-swipe' ); ?></h2>
 						<p class="tbt-stage-sub" data-role="state-line"><?php esc_html_e( 'Not saved yet.', 'tbt-swipe' ); ?></p>
 					</div>
 
@@ -445,7 +567,7 @@ class TBTS_Frontend {
 			</section>
 
 			<?php
-			// Starting the next deck ends the whole flow rather than Stage 3,
+			// Starting the next deck ends the whole flow rather than Stage 4,
 			// so the button sits centred under the stage instead of inside
 			// its card. It follows the share panel's visibility.
 			?>

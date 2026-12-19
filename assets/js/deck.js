@@ -48,12 +48,6 @@
 	var heapZ = 0;       // later cards lie on top of earlier ones
 	var frontFace = 'term'; // which face the deck leads with: 'term' or 'translation'
 
-	/* Reporting state. deckTitle and deckStartedAt are captured once, when the
-	   deck loads, because both have to survive every round the learner plays.
-	   completionSent is the once-per-page-load guard. */
-	var deckTitle = '';
-	var deckStartedAt = 0;
-	var completionSent = false;
 	var presenceTimer = null;
 	var fitTimer = null;
 	var PRESENCE_EVERY = 20000;   // ms between heartbeats while a deck is open
@@ -114,6 +108,75 @@
 		return null;
 	}
 
+	var recordReview = null, summaryContext, reviewReceipt, firstUnknown, reviewRounds, reviewStarted;
+
+	function showSummary( target, model ) {
+		var options = Object.assign( {}, summaryContext, model );
+		import( cfg.summaryUrl ).then( function ( ui ) {
+			ui.show( target, options );
+		} ).catch( function ( error ) {
+			console.error( error );
+			var box = document.createElement( 'div' );
+			box.textContent = model.review ? 'Review complete' : 'First attempt · ' + model.initial + ' / ' + model.entries.length;
+			var next = document.createElement( 'button' );
+			next.textContent = model.entries.some( function ( c ) { return c.pending; } ) ? 'Practise missed cards' : 'Play again';
+			next.onclick = function () { box.remove(); model.again(); };
+			box.appendChild( next );
+			target.appendChild( box );
+		} );
+	}
+
+	function attemptRequest( action, body ) {
+		var headers = { 'Content-Type': 'application/json' };
+		if ( cfg.attemptNonce ) headers['X-WP-Nonce'] = cfg.attemptNonce;
+		var controller = new AbortController();
+		var timeout = setTimeout( function () { controller.abort(); }, 15000 );
+		return fetch( cfg.attemptBase + action, {
+			method: 'POST', credentials: 'same-origin', cache: 'no-store',
+			headers: headers, body: JSON.stringify( body ), signal: controller.signal
+		} ).finally( function () { clearTimeout( timeout ); } );
+	}
+
+	// Freeze the current choice on network failure. A retry sends the identical
+	// sequence and answer, including when only the original response was lost.
+	function recorder( data, slug ) {
+		var sequence = 0;
+		return function ( index, choice ) {
+			var body = data.attempt
+				? { attempt: data.attempt, sequence: sequence + 1, index: index, choice: choice }
+				: { slug: slug, revision: data.revision, index: index, choice: choice };
+			function send() {
+				return attemptRequest( data.attempt ? 'answer' : 'practice', body )
+					.then( function ( r ) {
+						if ( ! r.ok ) throw { status: r.status };
+						return r.json();
+					} ).then( function ( receipt ) {
+						sequence++;
+						return receipt;
+					} ).catch( function ( error ) {
+						return new Promise( function ( resolve ) {
+							var panel = document.createElement( 'div' );
+							panel.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#fff;display:grid;place-content:center;text-align:center;padding:24px;color:#183866';
+							panel.setAttribute( 'role', 'alert' );
+							var stale = [400,401,403,404,409].includes( error.status );
+							panel.textContent = stale ? 'This session is no longer available.' : 'Connection interrupted. Your answer is waiting.';
+							var retry = document.createElement( 'button' );
+							retry.textContent = stale ? 'Reload deck' : 'Retry answer';
+							retry.onclick = function () {
+								panel.remove();
+								if ( stale ) window.location.reload();
+								else resolve( send() );
+							};
+							panel.appendChild( retry );
+							root.appendChild( panel );
+							retry.focus();
+						} );
+					} );
+			}
+			return send();
+		};
+	}
+
 	function load( slug, preview ) {
 		var request;
 
@@ -133,6 +196,8 @@
 				credentials: 'same-origin',
 				cache: 'no-store'
 			} );
+		} else if ( cfg.attemptNonce ) {
+			request = attemptRequest( 'start', { slug: slug } );
 		} else {
 			request = fetch( cfg.restBase + encodeURIComponent( slug ), {
 				headers: { 'Accept': 'application/json' },
@@ -161,18 +226,23 @@
 				if ( reloadIfStale( data.plugin_version ) ) {
 					return;
 				}
+				if ( ! preview && cfg.attemptNonce && ! data.attempt ) throw { load: true };
+				summaryContext = { title:data.title, signed:!!data.attempt, preview:preview, links:cfg };
+				if ( data.play_mode === 'categories' ) {
+					return import( cfg.categoriesUrl ).then( function ( player ) {
+						return player.mount( root, data, preview ? null : recorder( data, slug ), showSummary );
+					} );
+				}
 				// A deck the server saved before this option existed answers
 				// 'term', which is how it has always played.
 				frontFace = 'translation' === data.front_face ? 'translation' : 'term';
 				fullDeck = data.cards.slice();
+				reviewStarted = Date.now();
+				reviewRounds = 0;
+				firstUnknown = [];
+				reviewReceipt = {};
+				recordReview = data.attempt ? recorder( data, slug ) : null;
 
-				// The clock starts when the deck is about to show its first
-				// card, not when the page loaded: a slow fetch is not study
-				// time. It runs across every round, so a learner who goes
-				// again is timed for the whole sitting rather than the last
-				// pass through what they did not know.
-				deckTitle = typeof data.title === 'string' ? data.title : '';
-				deckStartedAt = Date.now();
 				startPresence();
 
 				startRound( fullDeck.slice() );
@@ -673,7 +743,7 @@
 	}
 
 	/* ---- Commit a decision ---- */
-	function commit( dir ) {
+	async function commit( dir ) {
 		if ( ! current || current.locked ) {
 			return;
 		}
@@ -682,6 +752,7 @@
 
 		var card = current.card;
 		var cardEl = current.el;
+		if ( recordReview ) reviewReceipt = await recordReview( fullDeck.indexOf( card ), dir );
 		// null on the keyboard and zone-button paths, which is the signal to
 		// fall back to a seeded slot.
 		var dragX = typeof current.dragX === 'number' ? current.dragX : null;
@@ -897,6 +968,8 @@
 	var BEAT_HOLD = 900;   // ms the score holds before anything moves
 
 	function endRound() {
+		if ( ! reviewRounds ) firstUnknown = unknown.slice();
+		reviewRounds++;
 		// On the table the heap is the material for the deal, so the stage
 		// survives; everywhere else the round is torn down as before.
 		var dealing = isDesktop() && heap.length > 0;
@@ -1019,44 +1092,17 @@
 	   and an account with neither a first nor a display name simply gets the
 	   greeting without one. */
 	function renderAllKnown() {
-		// Reported from here and nowhere else. endRound() runs at the end of
-		// every round, and "Go again" restarts on what was not known, so an
-		// emitter there would fire several times for one sitting. This screen
-		// is the only state that means the deck is finished.
-		reportCompletion();
-
-		var name = typeof cfg.learnerName === 'string' ? cfg.learnerName : '';
-
-		var end = el( 'div', 'tbts-end tbts-celebrate' );
-		if ( ! reducedMotion ) {
-			end.classList.add( 'is-entrance' );
-		}
-
-		var beat = buildBeat(
-			buildPraiseHead( pickPraise(), name ),
-			fmt( i18n.allLine, [ fullDeck.length, plural( fullDeck.length ) ] ),
-			i18n.allSub
-		);
-		beat.insertBefore( buildMedal(), beat.firstChild );
-		end.appendChild( beat );
-
-		var restart = el( 'button', 'tbts-again' );
-		restart.type = 'button';
-		restart.textContent = i18n.restart;
-		restart.addEventListener( 'click', function () {
-			startRound( fullDeck.slice() );
+		stopPresence();
+		root.replaceChildren();
+		showSummary( root, {
+			review:true, rounds:reviewRounds - 1, started:reviewStarted, receipt:reviewReceipt,
+			initial:fullDeck.length - firstUnknown.length,
+			entries:fullDeck.map( function ( card ) {
+				return { front:card.term, answer:card.translation, explanation:card.example,
+					missed:firstUnknown.indexOf( card ) >= 0, pending:false };
+			} ),
+			again:function () { window.location.reload(); }
 		} );
-
-		var actions = el( 'div', 'tbts-end-actions' );
-		actions.appendChild( restart );
-		end.appendChild( actions );
-
-		root.appendChild( end );
-
-		// Reduced motion gets the same celebration, held still.
-		if ( ! reducedMotion ) {
-			fireFireworks();
-		}
 	}
 
 	/* ---- The praise heading ----
@@ -1711,43 +1757,8 @@
 				'X-WP-Nonce': cfg.activityNonce
 			},
 			body: JSON.stringify( body || {} ),
-			// The completion fires as the celebration starts, and a learner
-			// who closes the tab on the fireworks should still be recorded.
 			keepalive: true
 		} ).catch( function () {} );
-	}
-
-	/* Seconds since the first card, or null when the clock never started.
-	   Null rather than zero: "not timed" and "finished instantly" are
-	   different claims, and the column is nullable so both can be told. */
-	function elapsedSeconds() {
-		if ( ! deckStartedAt ) {
-			return null;
-		}
-		return Math.max( 0, Math.round( ( Date.now() - deckStartedAt ) / 1000 ) );
-	}
-
-	function reportCompletion() {
-		if ( completionSent ) {
-			return;
-		}
-		completionSent = true;
-		stopPresence();
-
-		var slug = getSlug();
-		if ( ! slug ) {
-			return;
-		}
-
-		// No score. Reaching this screen means every card was known, so n of n
-		// carries no information the event itself does not already give.
-		postActivity( '', {
-			tool: 'swipe',
-			object_ref: slug,
-			object_title: deckTitle,
-			post_id: 0,
-			duration_seconds: elapsedSeconds()
-		} );
 	}
 
 	/* The heartbeat says "still working" and writes no history — the server

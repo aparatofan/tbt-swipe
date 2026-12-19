@@ -303,7 +303,7 @@
 		var classUnavailable = false;
 		// The saved deck's status ('' before the first save, then 'draft' or
 		// 'published') and its student link ('' without a deck page). The
-		// whole of Stage 3 is drawn from these two by refreshApprove().
+		// whole of Stage 4 is drawn from these two by refreshApprove().
 		var deckStatus = '';
 		var deckUrl = '';
 		// The generate label, kept for the same reason: the spelling check
@@ -313,6 +313,484 @@
 		// the spelling check — either it came back clean, or the teacher saw
 		// the flags and chose to generate anyway.
 		var spellingChecked = false;
+
+		// Keep the two editors mounted so changing modes is reversible until save.
+		var groups = role( root, 'groups' );
+		var categoryEditor = role( root, 'categories-editor' );
+		var addCategory = role( root, 'add-category' );
+		var limit = Number( categoryEditor.dataset.limit );
+		var modes = root.querySelectorAll( '[name="tbts-play-mode"]' );
+		var savedMode = '';
+		var serial = 0;
+
+		function categoriesMode() {
+			return modes[1].checked;
+		}
+
+		function refreshGroups() {
+			var total = groups.children.length;
+			var count = 0;
+			Array.from( groups.children ).forEach( function ( group, i ) {
+				group.querySelector( '.tbt-label' ).textContent = 'Category ' + ( i + 1 );
+				group.querySelectorAll( '.tbts-item input' ).forEach( function ( input ) {
+					if ( input.value.trim() ) count++;
+				} );
+			} );
+			addCategory.disabled = total >= 8;
+			role( root, 'category-count' ).textContent = total + ' / 8 categories · ' + count + ' / ' + limit + ' cards';
+			syncStage4();
+		}
+
+		function addItem( group, card ) {
+			var item = role( root, 'item-template' ).content.firstElementChild.cloneNode( true );
+			group.querySelector( '.tbts-items' ).appendChild( item );
+			item.querySelector( 'input' ).value = card.term || '';
+			item.querySelector( 'textarea' ).value = card.explanation || '';
+			return item.querySelector( 'input' );
+		}
+
+		function addGroup( key, name, cards ) {
+			var group = role( root, 'category-template' ).content.firstElementChild.cloneNode( true );
+			group.dataset.key = key;
+			group.querySelector( 'input' ).value = name;
+			groups.appendChild( group );
+			( cards.length ? cards : [ {} ] ).forEach( function ( card ) { addItem( group, card ); } );
+			return group;
+		}
+
+		function newGroup() {
+			if ( groups.children.length >= 8 ) return;
+			var key;
+			do { key = 'group_' + ( ++serial ); } while ( groups.querySelector( '[data-key="' + key + '"]' ) );
+			var group = addGroup( key, '', [] );
+			refreshGroups();
+			return group;
+		}
+
+		function showMode() {
+			var active = categoriesMode();
+			categoryEditor.hidden = ! active;
+			role( root, 'review-editor' ).hidden = active;
+			role( root, 'review-hint' ).hidden = active;
+			if ( active && ! groups.children.length ) newGroup();
+			if ( ! active ) growAll();
+			root.querySelector( '[data-stage="2"]' ).setAttribute( 'data-state', 'active' );
+			refreshGroups();
+		}
+		modes.forEach( function ( input ) {
+			input.addEventListener( 'change', function () {
+				clearError( root );
+				saveStatus.textContent = '';
+				showMode();
+			} );
+		} );
+		addCategory.onclick = function () {
+			var group = newGroup();
+			if ( group ) group.querySelector( 'input' ).focus();
+		};
+		groups.addEventListener( 'input', refreshGroups );
+		groups.addEventListener( 'click', function ( event ) {
+			var button = event.target.closest( '[data-action]' );
+			if ( ! button ) return;
+			var group = button.closest( '.tbts-group' );
+			if ( 'add-item' === button.dataset.action ) {
+				addItem( group, {} ).focus();
+			} else {
+				var node = button.closest( '.tbts-item' ) || group;
+				var filled = Array.from( node.querySelectorAll( 'input,textarea' ) ).some( function ( field ) {
+					return field.value.trim();
+				} );
+				if ( filled && ! window.confirm( node === group ? 'Remove this category and its cards?' : 'Remove this card?' ) ) return;
+				node.remove();
+			}
+			refreshGroups();
+		} );
+
+		function readGroups( status ) {
+			var labels = Object.create( null );
+			var seen = new Set();
+			var cards = [];
+			function invalid( field, message ) {
+				field.focus();
+				field.setCustomValidity( message );
+				field.reportValidity();
+				field.setCustomValidity( '' );
+				return null;
+			}
+			for ( var group of groups.children ) {
+				var field = group.querySelector( 'input' );
+				var name = field.value.trim();
+				var key = group.dataset.key;
+				if ( ! name || seen.has( name.toLowerCase() ) ) return invalid( field, 'Give each category a unique name.' );
+				seen.add( name.toLowerCase() );
+				labels[key] = name;
+				var before = cards.length;
+				for ( var item of group.querySelectorAll( '.tbts-item' ) ) {
+					var front = item.querySelector( 'input' );
+					var term = front.value.trim();
+					var explanation = item.querySelector( 'textarea' ).value.trim();
+					if ( ! term && explanation ) return invalid( front, 'Add a card front for this explanation.' );
+					if ( ! term ) continue;
+					if ( cards.length >= limit ) return invalid( front, 'A deck can have up to ' + limit + ' cards.' );
+					cards.push( { term: term, explanation: explanation, category_key: key } );
+				}
+				if ( before === cards.length && 'published' === status ) return invalid( field, 'Add at least one card to each category before publishing.' );
+			}
+			if ( 'published' === status && seen.size < 3 ) return invalid( addCategory, 'Add at least three categories before publishing.' );
+			return { labels: labels, cards: cards };
+		}
+
+		// Categories imports stay in the browser until the teacher saves the deck.
+		function csv( name ) { return role( root, 'csv-' + name ); }
+		var source = csv( 'source' );
+		var readVersion = 0;
+		var pending = null;
+
+		function message( text, error ) {
+			csv( 'status' ).textContent = text;
+			csv( 'status' ).toggleAttribute( 'data-error', !! error );
+		}
+		function invalidate() {
+			pending = null;
+			csv( 'apply' ).hidden = true;
+			csv( 'table' ).replaceChildren();
+			message( '' );
+		}
+		function closeImport() {
+			readVersion++;
+			invalidate();
+			source.value = '';
+			csv( 'file' ).value = '';
+			csv( 'method' ).value = 'add';
+			csv( 'panel' ).hidden = true;
+			csv( 'open' ).setAttribute( 'aria-expanded', 'false' );
+		}
+		csv( 'open' ).onclick = function () {
+			var open = csv( 'panel' ).hidden;
+			csv( 'panel' ).hidden = ! open;
+			this.setAttribute( 'aria-expanded', String( open ) );
+			if ( open ) source.focus();
+		};
+		csv( 'cancel' ).onclick = closeImport;
+		source.oninput = function () { readVersion++; invalidate(); };
+		csv( 'method' ).onchange = invalidate;
+		groups.addEventListener( 'input', invalidate );
+		groups.addEventListener( 'click', function ( e ) {
+			if ( e.target.closest( 'button' ) ) invalidate();
+		} );
+		addCategory.addEventListener( 'click', invalidate );
+
+		// The first unquoted separator establishes the dialect for the entire file.
+		function parseRows( raw ) {
+			if ( raw.length > 1048576 ) throw Error( 'Use a file or paste under 1 MB.' );
+			var text = raw.replace( /^\uFEFF/, '' ).replace( /\r\n?/g, '\n' );
+			if ( /[\u0000\uFFFD]/.test( text ) ) throw Error( 'Use a UTF-8 text file.' );
+			var rows = [], fields = [], value = '', quoted = false, closed = false, line = 1, start = 1;
+			var separator = '';
+			// Prefer a spreadsheet tab over punctuation inside an unquoted first column.
+			var first = text.trimStart().split( '\n', 1 )[0].replace( /"(?:[^"]|"")*"/g, '' );
+			if ( first.includes( '\t' ) ) separator = '\t';
+			for ( var i = 0; i <= text.length; i++ ) {
+				var ch = i === text.length ? '\n' : text[i];
+				if ( quoted ) {
+					if ( '"' === ch ) {
+						if ( '"' === text[i+1] ) { value += '"'; i++; }
+						else { quoted = false; closed = true; }
+					} else {
+						if ( '\n' === ch ) line++;
+						value += ch;
+					}
+					continue;
+				}
+				if ( ! separator && ',;\t'.includes( ch ) ) separator = ch;
+				if ( fields.length >= 3 && ch === separator ) throw Error( 'Too many columns on line ' + start + '. Quote text containing separators.' );
+				if ( ch === separator || '\n' === ch ) {
+					fields.push( value.trim() );
+					value = '';
+					closed = false;
+					if ( '\n' === ch ) {
+						if ( fields.some( Boolean ) ) rows.push( { line: start, fields: fields } );
+						if ( rows.length > limit + 1 ) throw Error( 'Import up to ' + limit + ' rows at a time.' );
+						fields = [];
+						start = ++line;
+					}
+				} else if ( closed ) {
+					if ( ! /\s/.test( ch ) ) throw Error( 'Line ' + line + ' has text after a closing quote.' );
+				} else if ( '"' === ch && ! value ) {
+					quoted = true;
+				} else {
+					value += ch;
+				}
+			}
+			if ( quoted ) throw Error( 'Unclosed quote starting on line ' + start + '.' );
+			if ( rows.length ) {
+				var header = rows[0].fields.map( function ( s ) { return s.toLowerCase(); } ).join( ',' );
+				if ( rows[0].fields.length > 1 && ( header === 'item,category' || header === 'item,category,explanation' ) ) rows.shift();
+				else if ( header.startsWith( 'item,category,' ) || header.startsWith( 'category,item' ) ) {
+					throw Error( 'Use the header item,category,explanation in that order.' );
+				}
+			}
+			if ( ! rows.length ) throw Error( 'Choose a CSV file or paste some cards first.' );
+			return rows;
+		}
+
+		// Protect formula-like values when the CSV is opened in spreadsheet software.
+		function escapeCell( s ) {
+			if ( /^[=+\-@']/.test( s ) ) s = "'" + s;
+			return '"' + s.replace( /"/g, '""' ) + '"';
+		}
+		function download( rows, filename ) {
+			var lines = rows.map( function ( row ) { return row.map( escapeCell ).join( ',' ); } );
+			var blob = new Blob( [ '\uFEFFitem,category,explanation\r\n' + lines.join( '\r\n' ) + '\r\n' ], { type: 'text/csv;charset=utf-8' } );
+			var a = document.createElement( 'a' );
+			a.href = URL.createObjectURL( blob );
+			a.download = filename;
+			document.body.appendChild( a );
+			a.click();
+			a.remove();
+			setTimeout( function () { URL.revokeObjectURL( a.href ); }, 30000 );
+		}
+		csv( 'template' ).onclick = function () {
+			download( [ [ 'a promise', 'MAKE', 'Make a promise' ], [ 'your homework', 'DO', 'Do your homework' ], [ 'a break', 'TAKE', 'Take a break' ] ], 'swipe-template.csv' );
+		};
+		csv( 'export' ).onclick = function () {
+			var data = readGroups( 'draft' );
+			if ( ! data ) return;
+			if ( ! data.cards.length ) return message( 'Add cards before exporting.', true );
+			download( data.cards.map( function ( card ) {
+				return [ card.term, data.labels[card.category_key], card.explanation ];
+			} ), ( titleInput.value.trim() || 'swipe' ).replace( /[\\/:*?"<>|]/g, '-' ) + '.csv' );
+			message( 'Exported ' + data.cards.length + ' cards. Empty categories are omitted.' );
+		};
+
+		function fold( s ) { return s.trim().normalize( 'NFC' ).toLowerCase(); }
+		function snapshot() {
+			return JSON.stringify( Array.from( groups.children, function ( group ) {
+				return [ group.dataset.key, Array.from( group.querySelectorAll( 'input,textarea' ), function ( el ) { return el.value; } ) ];
+			} ) );
+		}
+		function previewRows() {
+			invalidate();
+			try {
+				var rows = parseRows( source.value );
+				var replace = 'replace' === csv( 'method' ).value;
+				var labels = new Map(), existing = new Map(), additions = [], skipped = 0, total = 0, errors = 0;
+				if ( ! replace ) {
+					for ( var group of groups.children ) {
+						var name = group.querySelector( 'input' ).value.trim();
+						if ( ! name && ! Array.from( group.querySelectorAll( 'input,textarea' ) ).some( function ( el ) { return el.value.trim(); } ) ) continue;
+						if ( ! name || labels.has( fold( name ) ) ) throw Error( 'Name each existing category uniquely before adding cards.' );
+						labels.set( fold( name ), group );
+						for ( var item of group.querySelectorAll( '.tbts-item' ) ) {
+							var term = item.querySelector( 'input' ).value.trim();
+							if ( ! term ) continue;
+							total++;
+							existing.set( fold( term ), [ fold( name ), item.querySelector( 'textarea' ).value.trim() ] );
+						}
+					}
+				}
+				var table = document.createElement( 'table' );
+				table.innerHTML = '<thead><tr><th>Line</th><th>Item</th><th>Category</th><th>Explanation</th><th>Result</th></tr></thead>';
+				var body = table.createTBody();
+				rows.forEach( function ( row ) {
+					var cells = row.fields.map( function ( cell ) { return cell.replace( /^'(?=[=+\-@'])/, '' ); } );
+					var front = cells[0], label = cells[1] || '', back = cells[2] || '';
+					var id = fold( front ), key = fold( label ), previous = existing.get( id );
+					var issue = '', status = 'Add';
+					if ( cells.length < 2 || cells.length > 3 ) issue = 'Expected 2 or 3 columns';
+					else if ( ! front || ! label ) issue = 'Missing item or category';
+					else if ( /[\r\n]/.test( front + label ) ) issue = 'Only explanations can span lines';
+					else if ( front.length > 190 || label.length > 60 ) issue = 'Item over 190 or category over 60 characters';
+					else if ( previous && previous[0] !== key ) issue = 'Conflicting category';
+					else if ( previous && previous[1] !== back ) issue = 'Conflicting explanation';
+					else if ( previous ) { skipped++; status = 'Skip duplicate'; }
+					else {
+						if ( ! labels.has( key ) ) labels.set( key, null );
+						existing.set( id, [ key, back ] );
+						additions.push( { term: front, name: label, explanation: back } );
+					}
+					var tr = body.insertRow();
+					if ( issue ) { errors++; tr.dataset.error = 'true'; }
+					[ row.line, front, label, back, issue || status ].forEach( function ( cell ) { tr.insertCell().textContent = cell; } );
+				} );
+				csv( 'table' ).appendChild( table );
+				if ( errors ) throw Error( 'Correct ' + errors + ' flagged row(s) and preview again.' );
+				if ( labels.size > 8 ) throw Error( 'This would create ' + labels.size + ' categories. The maximum is 8.' );
+				if ( total + additions.length > limit ) throw Error( 'This would exceed the deck limit of ' + limit + ' cards.' );
+				message( additions.length + ' new cards · ' + skipped + ' duplicates skipped · ' + labels.size + ' categories after import.' +
+					( labels.size < 3 ? ' Add more categories before publishing.' : '' ) );
+				if ( ! additions.length ) return;
+				pending = { before: snapshot(), replace: replace, rows: additions, labels: labels };
+				csv( 'apply' ).hidden = false;
+			} catch ( error ) { message( error.message, true ); }
+		}
+		csv( 'preview' ).onclick = previewRows;
+		csv( 'file' ).onchange = async function () {
+			var file = this.files[0], ticket = ++readVersion;
+			this.value = '';
+			if ( ! file ) return;
+			invalidate();
+			source.value = '';
+			if ( file.size > 1048576 ) return message( 'Choose a file under 1 MB.', true );
+			try {
+				var raw = await file.text();
+				if ( ticket !== readVersion ) return;
+				source.value = raw;
+				previewRows();
+			} catch ( error ) {
+				if ( ticket === readVersion ) message( 'Could not read the file. Try pasting the rows.', true );
+			}
+		};
+		csv( 'apply' ).onclick = function () {
+			if ( ! pending || snapshot() !== pending.before ) return previewRows();
+			if ( pending.replace && groups.querySelector( 'input' ) &&
+				! window.confirm( 'Replace all categories and cards in this editor? Save the deck separately to keep the changes.' ) ) return;
+			if ( pending.replace ) groups.replaceChildren();
+			else Array.from( groups.children ).forEach( function ( group ) {
+				if ( ! group.querySelector( 'input' ).value.trim() ) group.remove();
+			} );
+			pending.rows.forEach( function ( row ) {
+				var key = fold( row.name ), group = pending.labels.get( key );
+				if ( ! group ) {
+					group = newGroup();
+					group.querySelector( 'input' ).value = row.name;
+					pending.labels.set( key, group );
+				}
+				var blank = Array.from( group.querySelectorAll( '.tbts-item' ) ).find( function ( item ) {
+					return ! item.querySelector( 'input' ).value.trim() && ! item.querySelector( 'textarea' ).value.trim();
+				} );
+				if ( blank ) {
+					blank.querySelector( 'input' ).value = row.term;
+					blank.querySelector( 'textarea' ).value = row.explanation;
+				} else addItem( group, row );
+			} );
+			var count = pending.rows.length;
+			closeImport();
+			refreshGroups();
+			saveStatus.textContent = '';
+			message( 'Imported ' + count + ' cards. Review them below, then save your deck.' );
+		};
+
+		function ai( name ) { return role( root, 'ai-' + name ); }
+		var aiVersion = 0;
+		var suggestions = [];
+		function clearSuggestions() {
+			suggestions = [];
+			ai( 'results' ).replaceChildren();
+			ai( 'review' ).hidden = true;
+			ai( 'status' ).textContent = '';
+		}
+		function resetAI() {
+			aiVersion++;
+			clearSuggestions();
+			ai( 'panel' ).open = false;
+			ai( 'task' ).value = 'topic';
+			[ 'items', 'topic', 'labels' ].forEach( function ( key ) { ai( key ).value = ''; } );
+			[ 'groups', 'count' ].forEach( function ( key ) { ai( key ).value = ai( key ).defaultValue; } );
+			ai( 'generate' ).disabled = false;
+			showAI();
+		}
+		function aiLines( text ) {
+			return text.split( /\r?\n/ ).map( function ( line ) { return line.trim(); } ).filter( Boolean );
+		}
+		function showAI() {
+			var task = ai( 'task' ).value;
+			ai( 'label-wrap' ).hidden = task === 'topic';
+			ai( 'item-wrap' ).hidden = task !== 'sort';
+			ai( 'suggest' ).hidden = task !== 'sort';
+			ai( 'optional' ).hidden = task === 'topic';
+			ai( 'count-wrap' ).hidden = task === 'sort';
+			ai( 'group-wrap' ).hidden = task === 'fill' || ( task === 'sort' && !! ai( 'labels' ).value.trim() );
+			ai( 'level' ).value = currentLevel();
+			ai( 'type' ).value = currentType();
+		}
+		ai( 'panel' ).ontoggle = showAI;
+		ai( 'labels' ).oninput = showAI;
+		ai( 'task' ).onchange = function () {
+			if ( ! ai( 'labels' ).value.trim() ) {
+				ai( 'labels' ).value = Array.from( groups.children, function ( group ) {
+					return group.querySelector( 'input' ).value.trim();
+				} ).filter( Boolean ).join( '\n' );
+			}
+			showAI();
+		};
+		ai( 'level' ).onchange = function () {
+			setLevel( this.value );
+			levelChosenByHand = true;
+			showLevelNote( '' );
+		};
+		ai( 'type' ).onchange = function () { setType( this.value ); };
+		ai( 'discard' ).onclick = clearSuggestions;
+		ai( 'generate' ).onclick = async function () {
+			var task = ai( 'task' ).value;
+			var labels = task === 'topic' ? [] : aiLines( ai( 'labels' ).value );
+			var items = task === 'sort' ? aiLines( ai( 'items' ).value ) : [];
+			var count = task === 'sort' ? items.length : Number( ai( 'count' ).value );
+			var n = labels.length || Number( ai( 'groups' ).value );
+			var topic = ai( 'topic' ).value.trim();
+			var status = ai( 'status' );
+			if ( task === 'topic' && ! topic ) {
+				status.textContent = 'Enter a topic or instructions.';
+				ai( 'topic' ).focus();
+				return;
+			}
+			if ( ! Number.isInteger( n ) || n < 3 || n > 8 || ( task === 'fill' && ! labels.length ) ||
+				new Set( labels.map( fold ) ).size !== labels.length ) {
+				status.textContent = 'Choose 3 to 8 distinct categories.';
+				return;
+			}
+			var min = task === 'sort' && labels.length ? 1 : n;
+			if ( ! Number.isInteger( count ) || count < min || count > Number( ai( 'count' ).max ) ) {
+				status.textContent = 'Use between ' + min + ' and ' + ai( 'count' ).max + ' cards.';
+				return;
+			}
+			if ( suggestions.length && ! window.confirm( 'Generate a new set of suggestions? This replaces the previous suggestions if successful.' ) ) return;
+			var ticket = ++aiVersion;
+			this.disabled = true;
+			status.textContent = 'Generating ' + count + ' cards…';
+			try {
+				var data = await request( 'generate-categories', { method: 'POST', body: {
+					task: task, topic: topic, labels: labels.join( '\n' ), items: items.join( '\n' ),
+					count: count, groups: n, level: ai( 'level' ).value, english_type: ai( 'type' ).value
+				} } );
+				if ( ticket !== aiVersion ) return;
+				if ( ! Array.isArray( data.cards ) || ! data.cards.length ) throw Error( 'No cards returned.' );
+				clearSuggestions();
+				suggestions = data.cards;
+				suggestions.forEach( function ( card ) {
+					var row = document.createElement( 'div' );
+					row.className = 'tbts-ai-row';
+					var title = document.createElement( 'strong' );
+					title.textContent = card.item + ' → ' + card.category;
+					row.appendChild( title );
+					if ( card.uncertain ) {
+						var flag = document.createElement( 'mark' );
+						flag.textContent = 'Check this answer';
+						row.append( flag, ' ' );
+					}
+					row.append( card.explanation );
+					ai( 'results' ).appendChild( row );
+				} );
+				status.textContent = suggestions.length + ' suggestions. Check the answers, then preview and edit the rows before importing.' +
+					( Number.isInteger( data.remaining ) ? ' Generations left today: ' + data.remaining : '' );
+				ai( 'review' ).hidden = false;
+			} catch ( error ) {
+				if ( ticket === aiVersion ) status.textContent = error.message || 'Generation failed. Please try again.';
+			} finally {
+				if ( ticket === aiVersion ) this.disabled = false;
+			}
+		};
+		ai( 'use' ).onclick = function () {
+			if ( source.value.trim() && ! window.confirm( 'Replace the text in the import preview? Your deck will stay unchanged.' ) ) return;
+			closeImport();
+			source.value = 'item,category,explanation\n' + suggestions.map( function ( card ) {
+				return [ card.item, card.category, card.explanation ].map( escapeCell ).join( ',' );
+			} ).join( '\n' );
+			csv( 'panel' ).hidden = false;
+			csv( 'open' ).setAttribute( 'aria-expanded', 'true' );
+			previewRows();
+			source.focus();
+		};
 
 		terms.addEventListener( 'input', updateCount );
 		// Edited text is unchecked text. Any keystroke retires both the last
@@ -332,7 +810,7 @@
 		 * ------------------------------------------------------------ */
 
 		/**
-		 * Bring Stage 3 in line with the saved state, per
+		 * Bring Stage 4 in line with the saved state, per
 		 * docs/APPROVE-AND-SHARE-STANDARD.md §2: the state line, which of the
 		 * four actions show, the publish button's label, Preview's target,
 		 * and — published with a link only — the share panel and "Create
@@ -352,9 +830,8 @@
 				saveDraftBtn.hidden = published;
 			}
 			if ( previewLink ) {
-				// A draft is only playable through the owner-only preview;
-				// a published deck previews as the very link students get.
-				var target = deckUrl ? ( published ? deckUrl : previewHref( deckUrl ) ) : '';
+				// Even a published preview must stay out of student attempts.
+				var target = deckUrl ? previewHref( deckUrl ) : '';
 				previewLink.hidden = ! saved || ! target;
 				previewLink.href = target || '#';
 			}
@@ -381,7 +858,7 @@
 			if ( resetRow ) {
 				resetRow.hidden = ! live;
 			}
-			syncStage3();
+			syncStage4();
 			return live;
 		}
 
@@ -396,18 +873,19 @@
 			}
 		}
 
-		/* Stage 3 holds the save buttons, so it is never "waiting" once there
+		/* Stage 4 holds the save buttons, so it is never "waiting" once there
 		   is a card to save. */
-		function syncStage3() {
-			var stage = root.querySelector( '[data-stage="3"]' );
+		function syncStage4() {
+			var stage = root.querySelector( '[data-stage="4"]' );
 			if ( ! stage ) {
 				return;
 			}
-			var hasCards = ! reviewPanel.hidden && reviewBody.children.length > 0;
+			var hasCards = categoriesMode() ? groups.children.length > 0 : ! reviewPanel.hidden && reviewBody.children.length > 0;
 			stage.setAttribute( 'data-state', hasCards ? ( 'published' === deckStatus ? 'done' : 'active' ) : 'waiting' );
 		}
 
 		function setBusy( busy ) {
+			modes.forEach( function ( input ) { input.disabled = busy; } );
 			[ saveDraftBtn, saveBtn, unpublishBtn ].forEach( function ( button ) {
 				if ( button ) {
 					button.disabled = busy;
@@ -536,13 +1014,13 @@
 		 * @param {string} third  State for stage 3.
 		 */
 		function setStages( first, second, third ) {
-			[ first, second, third ].forEach( function ( state, index ) {
+			[ first, first, second, third ].forEach( function ( state, index ) {
 				var stage = root.querySelector( '[data-stage="' + ( index + 1 ) + '"]' );
 				if ( stage ) {
 					stage.setAttribute( 'data-state', state );
 				}
 			} );
-			syncStage3();
+			syncStage4();
 		}
 
 		/*
@@ -624,6 +1102,7 @@
 		}
 
 		function setLevel( band ) {
+			ai( 'level' ).value = band;
 			Array.prototype.forEach.call( levelInputs, function ( input ) {
 				input.checked = input.value === band;
 			} );
@@ -1046,7 +1525,7 @@
 				}
 			} );
 			// Removing the last row leaves nothing to save.
-			syncStage3();
+			syncStage4();
 		}
 
 		/* Every generated field is editable — this is the teacher's only
@@ -1148,17 +1627,22 @@
 			clearError( root );
 
 			var title = titleInput.value.trim();
-			var cards = collectCards();
+			var mode = categoriesMode() ? 'categories' : 'review';
+			var content = categoriesMode() ? readGroups( status ) : null;
+			if ( categoriesMode() && ! content ) return;
+			var cards = content ? content.cards : collectCards();
 
 			if ( ! title ) {
 				showError( root, i18n.needTitle );
 				titleInput.focus();
 				return;
 			}
-			if ( ! cards.length ) {
+			if ( ! cards.length && ! content ) {
 				showError( root, i18n.noCards );
 				return;
 			}
+
+			if ( savedMode && savedMode !== mode && ! window.confirm( 'Replace the saved deck with this mode and its cards? The previous cards will be removed.' ) ) return;
 
 			var wasPublished = !! editingId && 'published' === deckStatus;
 
@@ -1172,6 +1656,8 @@
 				level: currentLevel(),
 				english_type: currentType(),
 				front_face: currentFrontFace(),
+				play_mode: mode,
+				categories: content ? content.labels : {},
 				cards: cards,
 				status: status
 			};
@@ -1209,11 +1695,11 @@
 				// — same id, same link, same QR code — instead of leaving the
 				// teacher with a builder that can only make a second deck.
 				// "Create another deck" is what leaves.
+				savedMode = mode;
 				enterEditMode( data.id, title );
 				deckStatus = 'draft' === data.status ? 'draft' : 'published';
 				deckUrl = data.deckUrl || '';
-				// The cards stay in view.
-				reviewPanel.hidden = false;
+				if ( ! content ) reviewPanel.hidden = false;
 
 				var published = 'published' === deckStatus;
 				saveStatus.textContent = ! published
@@ -1274,6 +1760,12 @@
 		function reset() {
 			clearError( root );
 			leaveEditMode();
+			resetAI();
+			closeImport();
+			savedMode = '';
+			groups.replaceChildren();
+			modes[0].checked = true;
+			showMode();
 			titleInput.value = '';
 			terms.value = '';
 			// The textarea is empty again, so the last verdict no longer
@@ -1385,6 +1877,8 @@
 		 */
 		function loadForEdit( id ) {
 			request( 'sets/' + encodeURIComponent( id ) ).then( function ( data ) {
+				closeImport();
+				resetAI();
 				enterEditMode( id, data.title || '' );
 
 				titleInput.value = data.title || '';
@@ -1424,14 +1918,26 @@
 				}
 
 				reviewBody.innerHTML = '';
-				( data.cards || [] ).forEach( addRow );
+				groups.replaceChildren();
+				modes[ 'categories' === data.playMode ? 1 : 0 ].checked = true;
+				if ( categoriesMode() ) {
+					Object.entries( data.categories || {} ).forEach( function ( pair ) {
+						addGroup( pair[0], pair[1], ( data.cards || [] ).filter( function ( card ) {
+							return card.category_key === pair[0];
+						} ) );
+					} );
+				} else {
+					( data.cards || [] ).forEach( addRow );
+				}
+				savedMode = categoriesMode() ? 'categories' : ( data.cards && data.cards.length ? 'review' : '' );
+				showMode();
 
 				// A deck named in the library's create modal arrives with no
 				// cards. An empty "Check and fix" table with a Save button
 				// under it would put the last step first; what the teacher
 				// does next is compose and generate.
 				var hasCards = !! ( data.cards && data.cards.length );
-				reviewPanel.hidden = ! hasCards;
+				reviewPanel.hidden = categoriesMode() || ! hasCards;
 				deckStatus = 'published' === data.status ? 'published' : 'draft';
 				deckUrl = data.deckUrl || '';
 				if ( hasCards ) {
@@ -1449,6 +1955,7 @@
 			} );
 		}
 
+		showMode();
 		var editId = editParam();
 		if ( editId ) {
 			loadForEdit( editId );

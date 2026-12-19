@@ -106,6 +106,27 @@ class TBTS_DB {
 		// same claim as "generated at B1". Backfilling it would invent history.
 		// english_type is the same again: NULL means the deck predates the type
 		// picker, not that it was generated at Mix.
+		$attempts = $wpdb->prefix . 'tbts_attempts';
+		dbDelta( "CREATE TABLE {$attempts} (
+  token char(36) NOT NULL,
+  user_id bigint unsigned NOT NULL,
+  set_id bigint unsigned NOT NULL,
+  slug char(12) NOT NULL,
+  play_mode varchar(20) NOT NULL,
+  total int unsigned NOT NULL,
+  score int unsigned DEFAULT NULL,
+  answer_count int unsigned NOT NULL DEFAULT 0,
+  started_at bigint unsigned NOT NULL,
+  updated_at bigint unsigned NOT NULL,
+  completed_at bigint unsigned DEFAULT NULL,
+  finished_at bigint unsigned DEFAULT NULL,
+  state longtext NOT NULL,
+  PRIMARY KEY  (token),
+  KEY student_deck (user_id,set_id,started_at),
+  KEY deck_results (set_id,completed_at),
+  KEY abandoned (completed_at,updated_at)
+) {$charset_collate};" );
+
 		dbDelta( "CREATE TABLE {$sets} (
   id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   title     VARCHAR(190)    NOT NULL DEFAULT '',
@@ -117,6 +138,8 @@ class TBTS_DB {
   level     VARCHAR(2)      NULL DEFAULT NULL,
   english_type VARCHAR(20)  NULL DEFAULT NULL,
   deck_type VARCHAR(20)     NOT NULL DEFAULT 'class',
+  play_mode VARCHAR(20) NOT NULL DEFAULT 'review',
+  categories TEXT NULL,
   front_face VARCHAR(20)    NOT NULL DEFAULT 'term',
   created   DATETIME        NOT NULL,
   PRIMARY KEY  (id),
@@ -131,6 +154,8 @@ class TBTS_DB {
   ipa         VARCHAR(190)    NOT NULL DEFAULT '',
   translation VARCHAR(255)    NOT NULL DEFAULT '',
   example     TEXT            NULL,
+  category_key VARCHAR(40) NULL,
+  explanation TEXT NULL,
   sort        INT             NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
   KEY set_id (set_id)
@@ -332,12 +357,68 @@ class TBTS_DB {
 			$attach_format[] = $format;
 		}
 
-		if ( $id ) {
-			$existing = self::get_set( $id );
-			if ( ! $existing ) {
-				return new WP_Error( 'tbts_not_found', __( 'Deck not found.', 'tbt-swipe' ) );
+		$existing = $id ? self::get_set( $id ) : null;
+		if ( $id && ! $existing ) {
+			return new WP_Error( 'tbts_not_found', __( 'Deck not found.', 'tbt-swipe' ) );
+		}
+
+		// Older editors have no category fields. Never let them erase a deck's answer key.
+		$mode = $extra['play_mode'] ?? 'review';
+		if ( 'categories' === ( $existing->play_mode ?? '' ) && ! isset( $extra['play_mode'] ) ) {
+			return new WP_Error( 'tbts_mode_required', __( 'Use the Categories editor for this deck.', 'tbt-swipe' ) );
+		}
+		if ( ! in_array( $mode, array( 'review', 'categories' ), true ) ) {
+			return new WP_Error( 'tbts_invalid_mode', __( 'Unknown play mode.', 'tbt-swipe' ) );
+		}
+
+		// Ordered key => label map. Keys stay with the answer when labels or positions change.
+		$labels = array();
+		if ( 'categories' === $mode ) {
+			$input = $extra['categories'] ?? array();
+			$invalid = new WP_Error( 'tbts_invalid_categories', __( 'Choose 3 to 8 distinct categories and assign each card a category.', 'tbt-swipe' ) );
+			if ( ! is_array( $input ) || count( $input ) > 8 ||
+				( 'draft' !== $status && ( count( $input ) < 3 || ! $cards ) ) ) {
+				return $invalid;
 			}
-			$wpdb->update(
+			$seen = array();
+			foreach ( $input as $key => $label ) {
+				if ( ! is_string( $key ) || ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $key ) || ! is_string( $label ) ) {
+					return $invalid;
+				}
+				$label = sanitize_text_field( $label );
+				$folded = strtolower( $label );
+				if ( '' === $label || strlen( $label ) > 190 || isset( $seen[ $folded ] ) ) {
+					return $invalid;
+				}
+				$labels[ $key ] = $label;
+				$seen[ $folded ] = true;
+			}
+			foreach ( $cards as $i => $card ) {
+				$key = $card['category_key'] ?? null;
+				if ( ! is_string( $key ) || ! isset( $labels[ $key ] ) ||
+					! is_string( $card['term'] ?? null ) || '' === sanitize_text_field( $card['term'] ) ||
+					! is_string( $card['explanation'] ?? '' ) ) {
+					return $invalid;
+				}
+				$cards[ $i ] = array(
+					'term' => sanitize_text_field( $card['term'] ),
+					'category_key' => $key,
+					'explanation' => sanitize_textarea_field( $card['explanation'] ?? '' ),
+					'ipa' => '', 'translation' => '', 'example' => '',
+				);
+			}
+		}
+		$attach['play_mode'] = $mode;
+		$attach['categories'] = $labels ? wp_json_encode( $labels ) : null;
+		$attach_format[] = '%s';
+		$attach_format[] = '%s';
+
+		// Keep the answer key and its cards in the same transaction.
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'tbts_transaction', __( 'Could not start saving the deck.', 'tbt-swipe' ) );
+		}
+		if ( $id ) {
+			$saved = $wpdb->update(
 				$sets_table,
 				array_merge( array( 'title' => $title, 'status' => $status ), $attach ),
 				array( 'id' => $id ),
@@ -345,7 +426,7 @@ class TBTS_DB {
 				array( '%d' )
 			);
 		} else {
-			$wpdb->insert(
+			$saved = $wpdb->insert(
 				$sets_table,
 				array_merge(
 					array(
@@ -362,16 +443,13 @@ class TBTS_DB {
 			$id = (int) $wpdb->insert_id;
 		}
 
-		// The card set is replaced wholesale rather than diffed: no table
-		// anywhere references a card ID — not the Notes bridge, which carries
-		// set IDs, and there is no progress or favourites store — so a card
-		// row has no identity worth preserving. Wrapped in a transaction so an
-		// edit that fails halfway cannot leave a deck holding half its cards.
-		$wpdb->query( 'START TRANSACTION' );
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$cards_table} WHERE set_id = %d", $id ) );
+		if ( false === $saved || ! $id ||
+			false === $wpdb->query( $wpdb->prepare( "DELETE FROM {$cards_table} WHERE set_id = %d", $id ) ) ) {
+			return self::save_failed();
+		}
 
 		foreach ( array_values( $cards ) as $i => $card ) {
-			$wpdb->insert(
+			$inserted = $wpdb->insert(
 				$cards_table,
 				array(
 					'set_id'      => $id,
@@ -379,14 +457,27 @@ class TBTS_DB {
 					'ipa'         => $card['ipa'],
 					'translation' => $card['translation'],
 					'example'     => $card['example'],
+					'category_key' => 'categories' === $mode ? $card['category_key'] : null,
+					'explanation' => 'categories' === $mode ? $card['explanation'] : null,
 					'sort'        => $i,
 				),
-				array( '%d', '%s', '%s', '%s', '%s', '%d' )
+				array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d' )
 			);
+			if ( false === $inserted ) {
+				return self::save_failed();
+			}
 		}
-		$wpdb->query( 'COMMIT' );
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			return self::save_failed();
+		}
 
 		return $id;
+	}
+
+	private static function save_failed() {
+		global $wpdb;
+		$wpdb->query( 'ROLLBACK' );
+		return new WP_Error( 'tbts_save_failed', __( 'Could not save the deck.', 'tbt-swipe' ) );
 	}
 
 	public static function delete_set( $id ) {
@@ -423,44 +514,22 @@ class TBTS_DB {
 			$lesson_id = $set->lesson_id ? (int) $set->lesson_id : null;
 		}
 
-		$wpdb->insert(
-			self::sets_table(),
+		$cards = array_map( 'get_object_vars', self::get_cards( $id ) );
+		return self::save_set(
+			0,
+			$set->title . ' ' . __( '(copy)', 'tbt-swipe' ),
+			'draft',
+			$cards,
 			array(
-				'title'        => $set->title . ' ' . __( '(copy)', 'tbt-swipe' ),
-				'owner_id'     => $user_id,
-				'slug'         => self::generate_slug(),
-				'status'       => 'draft',
 				'class_id'     => $class_id,
 				'lesson_id'    => $lesson_id,
 				'level'        => $level,
 				'english_type' => $type,
-				// The copy is the same deck of cards, so it reads the same way
-				// round. It only stays open if the original was: a class deck
-				// that lost its class just above is unattached, not open — the
-				// two look alike in the columns and mean different things.
 				'deck_type'    => self::is_open_deck( $set ) ? 'open' : 'class',
-				'front_face'   => self::normalise_front_face( isset( $set->front_face ) ? $set->front_face : '' ),
-				'created'      => current_time( 'mysql' ),
-			),
-			array( '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s' )
+				'front_face'   => self::normalise_front_face( $set->front_face ?? '' ),
+				'play_mode'    => $set->play_mode ?? 'review',
+				'categories'   => json_decode( $set->categories ?? '[]', true ),
+			)
 		);
-		$new_id = (int) $wpdb->insert_id;
-
-		foreach ( self::get_cards( $id ) as $card ) {
-			$wpdb->insert(
-				self::cards_table(),
-				array(
-					'set_id'      => $new_id,
-					'term'        => $card->term,
-					'ipa'         => $card->ipa,
-					'translation' => $card->translation,
-					'example'     => $card->example,
-					'sort'        => $card->sort,
-				),
-				array( '%d', '%s', '%s', '%s', '%s', '%d' )
-			);
-		}
-
-		return $new_id;
 	}
 }

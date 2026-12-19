@@ -18,7 +18,28 @@ class TBTS_Manage_Rest {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
+	public function generate_categories( WP_REST_Request $request ) {
+		$id = get_current_user_id();
+		$cards = TBTS_Generator::generate_categories( (array) $request->get_json_params(), $id );
+		if ( is_wp_error( $cards ) ) {
+			return $cards;
+		}
+		return rest_ensure_response( array(
+			'cards'     => $cards,
+			'remaining' => TBTS_Generator::generations_remaining( $id ),
+		) );
+	}
+
 	public function register_routes() {
+		register_rest_route(
+			self::NS,
+			'/manage/generate-categories',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => array( $this, 'can_manage' ),
+				'callback'            => array( $this, 'generate_categories' ),
+			)
+		);
 		// The class ID is a path segment rather than a query parameter: with
 		// plain permalinks rest_url() returns ?rest_route=..., and appending a
 		// second query string to that would not survive.
@@ -372,6 +393,8 @@ class TBTS_Manage_Rest {
 		$cards = array();
 		foreach ( TBTS_DB::get_cards( $set->id ) as $card ) {
 			$cards[] = array(
+				'category_key' => $card->category_key ?? null,
+				'explanation'  => (string) ( $card->explanation ?? '' ),
 				'term'        => $card->term,
 				'ipa'         => $card->ipa,
 				'translation' => $card->translation,
@@ -384,6 +407,8 @@ class TBTS_Manage_Rest {
 				'id'          => (int) $set->id,
 				'title'       => $set->title,
 				'deckType'    => TBTS_DB::normalise_deck_type( $set->deck_type ),
+				'playMode'    => $set->play_mode ?? 'review',
+				'categories'  => json_decode( $set->categories ?? '[]', true ),
 				'frontFace'   => TBTS_DB::normalise_front_face( $set->front_face ),
 				'classId'     => $set->class_id ? (int) $set->class_id : 0,
 				'lessonId'    => $set->lesson_id ? (int) $set->lesson_id : 0,
@@ -533,7 +558,21 @@ class TBTS_Manage_Rest {
 			}
 		}
 
-		$cards = $this->sanitize_cards( $request->get_param( 'cards' ) );
+		$mode = $request->get_param( 'play_mode' );
+		$raw  = $request->get_param( 'cards' );
+		if ( 'categories' === $mode ) {
+			// TBTS_DB validates every answer against the deck's ordered labels.
+			if ( ! is_array( $raw ) || count( $raw ) > TBTS_Generator::HARD_MAX_CARDS ) {
+				return new WP_Error( 'tbts_invalid_cards', __( 'Check the number of cards.', 'tbt-swipe' ), array( 'status' => 400 ) );
+			}
+			$cards = $raw;
+			$attachment['categories'] = $request->get_param( 'categories' ) ?? array();
+		} else {
+			$cards = $this->sanitize_cards( $raw );
+		}
+		if ( null !== $mode ) {
+			$attachment['play_mode'] = $mode;
+		}
 		if ( is_wp_error( $cards ) ) {
 			return $cards;
 		}
