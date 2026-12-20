@@ -1,5 +1,9 @@
 # Changelog — TBT Swipe
 
+## 1.24.3
+
+- Categories: a category name no longer breaks inside a word on a phone ("interpr / etation"). Names wrap between words only, and a long word makes the label smaller instead. With two categories the labels get the full band's width.
+
 ## 1.24.2
 
 - Swipe decks now play inside the lesson. Start opens the game on a white panel under the deck's lesson card, in the page like Matching Game and Drag & Drop, instead of a full-screen layer over the lesson. The "Back to the lesson" bar is gone.

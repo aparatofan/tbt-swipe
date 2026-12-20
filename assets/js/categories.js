@@ -29,6 +29,11 @@ progress::-moz-progress-bar{background:var(--blue)}
 .zone,#board svg{position:absolute;inset:0;width:100%;height:100%;border-radius:0;transition:opacity .25s,background .16s}
 #board svg{pointer-events:none}
 .zone b{position:absolute;transform:translate(-50%,-50%);width:25%;font:500 calc(var(--size)*var(--label))/1.18 TBTSOswald,sans-serif}
+/* A category name wraps between words only, never inside one: a long word
+   makes fit() shrink the label instead. With two categories each zone is a
+   full-width band, so its label gets the room. */
+.zone b{overflow-wrap:normal;word-break:normal;hyphens:manual}
+#board.two .zone b{width:60%}
 .zone span{display:block;color:#9eb3d4;font:500 13px var(--mono);margin-bottom:3px}
 @media(hover:hover){button:hover{background:#edf4ff}}
 .zone.active,.zone:focus-visible{background:#e1eeff}
@@ -279,7 +284,7 @@ function start(n,repeat=false){
   clearTimeout(timer);
   drag=null;
   locked=false;
-  keys=positions[n];board.style.setProperty('--label',Math.min(1,1-(n-3)*.045));
+  keys=positions[n];board.style.setProperty('--label',Math.min(1,1-(n-3)*.045));board.classList.toggle('two',n===2);
   if(repeat){deck=misses.map(m=>m.item);round++}
   else{
     round=1;
