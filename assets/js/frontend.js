@@ -292,6 +292,7 @@
 		var resultUrl = role( root, 'result-url' );
 		var resultQr = role( root, 'result-qr' );
 		var resultOpen = role( root, 'result-open' );
+		var resultShortcode = role( root, 'result-shortcode' );
 
 		// The deck being edited, or 0 while building a new one. Everything that
 		// differs between the two modes reads this one value.
@@ -858,6 +859,9 @@
 				if ( resultOpen ) {
 					resultOpen.href = deckUrl;
 				}
+				if ( resultShortcode ) {
+					resultShortcode.value = lessonShortcode( deckUrl );
+				}
 			}
 			sharePanel.hidden = ! live;
 			if ( resetRow ) {
@@ -865,6 +869,16 @@
 			}
 			syncStage4();
 			return live;
+		}
+
+		/** [tbt_swipe deck="<slug>"], the slug read from the deck link's own deck=. */
+		function lessonShortcode( url ) {
+			try {
+				var slug = new URL( url, window.location.href ).searchParams.get( 'deck' ) || '';
+				return /^[A-Za-z0-9]{12}$/.test( slug ) ? '[tbt_swipe deck="' + slug + '"]' : '';
+			} catch ( e ) {
+				return '';
+			}
 		}
 
 		/** The deck link with &preview=1, which deck.js sends to the owner-only route. */
@@ -1757,6 +1771,13 @@
 		if ( copyBtn ) {
 			copyBtn.addEventListener( 'click', function () {
 				copyText( resultUrl.value, copyBtn );
+			} );
+		}
+
+		var copyShortcodeBtn = role( root, 'copy-shortcode' );
+		if ( copyShortcodeBtn && resultShortcode ) {
+			copyShortcodeBtn.addEventListener( 'click', function () {
+				copyText( resultShortcode.value, copyShortcodeBtn );
 			} );
 		}
 
