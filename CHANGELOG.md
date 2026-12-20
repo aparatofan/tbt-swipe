@@ -3,7 +3,7 @@
 ## 1.24.0
 
 - Swipe decks in lessons: `[tbt_swipe deck="…"]` shows a mini header (raspberry edge) with Start, which opens the full-screen player over the lesson. Stage 4 gives the shortcode.
-- In a lesson (the deck page with `embed=1`): no admin bar inside the player, and the summary's "My results" / "My points" open in a new tab.
+- In a lesson (the deck page with `tbts_embed=1`): no admin bar inside the player, and the summary's "My results" / "My points" open in a new tab.
 
 ## 1.23.0
 

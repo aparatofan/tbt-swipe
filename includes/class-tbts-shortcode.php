@@ -24,13 +24,17 @@ class TBTS_Shortcode {
 	}
 
 	/**
-	 * Is this the deck page loaded by a lesson's launch card (&embed=1)?
+	 * Is this the deck page loaded by a lesson's launch card (&tbts_embed=1)?
+	 *
+	 * Not plain "embed": that is WordPress's own public query var, and
+	 * ?embed=1 makes WordPress serve the post's oEmbed card instead of the
+	 * page.
 	 *
 	 * @return bool
 	 */
 	private function is_embed() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a display flag, no action taken.
-		return isset( $_GET['embed'] ) && '1' === $_GET['embed'] && $this->is_deck_page();
+		return isset( $_GET['tbts_embed'] ) && '1' === $_GET['tbts_embed'] && $this->is_deck_page();
 	}
 
 	/**
@@ -519,7 +523,7 @@ class TBTS_Shortcode {
 			? __( 'Drag each card to the correct category or click a choice.', 'tbt-swipe' )
 			: __( 'Swipe up if you know it, down if not yet.', 'tbt-swipe' );
 
-		$src  = add_query_arg( 'embed', '1', $url );
+		$src  = add_query_arg( 'tbts_embed', '1', $url );
 		$logo = TBTS_URL . 'assets/img/tbt-logo-colour.png';
 
 		return '<div class="tbts-launch" data-src="' . esc_url( $src ) . '" data-title="' . esc_attr( $set->title ) . '">'

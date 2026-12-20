@@ -1,7 +1,7 @@
 /**
  * TBT Swipe — a deck's launch card in a lesson, [tbt_swipe deck="…"].
  *
- * Start opens the deck page (with &embed=1) in a full-screen iframe over the
+ * Start opens the deck page (with &tbts_embed=1) in a full-screen iframe over the
  * lesson, under a slim "Back to the lesson" bar. The player itself is the
  * standalone deck page, unchanged: one deck at a time, a fresh round each
  * time Start is pressed, and nothing of the lesson page is touched.
