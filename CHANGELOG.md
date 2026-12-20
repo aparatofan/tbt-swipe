@@ -1,5 +1,10 @@
 # Changelog — TBT Swipe
 
+## 1.24.1
+
+- Fixed: Start in a lesson opened an empty player. The lesson's player now loads the deck page with `tbts_embed=1`; plain `embed=1` is WordPress's own oEmbed parameter, and WordPress answered it with the page's preview card instead of the deck.
+- The player opened from a lesson now sits above the lesson page's floating buttons.
+
 ## 1.24.0
 
 - Swipe decks in lessons: `[tbt_swipe deck="…"]` shows a mini header (raspberry edge) with Start, which opens the full-screen player over the lesson. Stage 4 gives the shortcode.
