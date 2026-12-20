@@ -196,11 +196,12 @@ help.onclick=()=>{
 board.addEventListener('pointerdown',()=>menu(false));
 matchMedia('(max-width:760px),(max-height:570px)').addEventListener('change',()=>menu(false));
 const positions={
-  3:[8,6,4],4:[8,6,2,4],5:[8,6,3,1,4],6:[9,6,3,1,4,7],
+  2:[8,2],3:[8,6,4],4:[8,6,2,4],5:[8,6,3,1,4],6:[9,6,3,1,4,7],
   7:[8,9,6,3,1,4,7],8:[8,9,6,3,2,1,4,7]
 };
 // Coordinates in percent of the surface. Keep labels clear of the stack.
 const centers={
+  2:[[50,14],[50,86]],
   3:[[50,14],[86,73],[14,73]],
   4:[[50,14],[86,50],[50,86],[14,50]],
   5:[[50,13],[86,37],[74,85],[26,85],[14,37]],
@@ -237,7 +238,7 @@ const labels=Object.entries(data.categories || {});
 const layout=positions[labels.length];
 if(!layout){
   note.style.cssText='position:static;clip-path:none;width:auto;height:auto';
-  note.textContent='Add 3 to 8 categories before playing.';
+  note.textContent='Add 2 to 8 categories before playing.';
   board.hidden=true;
   $('#restart').hidden=true;
   return;
@@ -265,7 +266,7 @@ function start(n,repeat=false){
   clearTimeout(timer);
   drag=null;
   locked=false;
-  keys=positions[n];board.style.setProperty('--label',(1-(n-3)*.045));
+  keys=positions[n];board.style.setProperty('--label',Math.min(1,1-(n-3)*.045));
   if(repeat){deck=misses.map(m=>m.item);round++}
   else{
     round=1;

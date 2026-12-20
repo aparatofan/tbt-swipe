@@ -326,7 +326,7 @@ class TBTS_Generator {
 		$items = 'sort' === $mode ? self::parse_terms( $input['items'] ?? '' ) : array();
 		$n = $labels ? count( $labels ) : ( $input['groups'] ?? 0 );
 		$count = 'sort' === $mode ? count( $items ) : ( $input['count'] ?? 0 );
-		if ( ! is_int( $n ) || $n < 3 || $n > 8 || ! is_int( $count ) || $count < 1 ||
+		if ( ! is_int( $n ) || $n < 2 || $n > 8 || ! is_int( $count ) || $count < 1 ||
 			( 'topic' === $mode && '' === $topic ) || ( 'fill' === $mode && ! $labels ) ||
 			( 'sort' !== $mode && $count < $n ) || ( ! $labels && $count < $n ) ||
 			strlen( $topic ) > 4000 || $count > self::max_cards_per_generation() ) {

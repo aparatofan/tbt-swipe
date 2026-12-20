@@ -236,7 +236,7 @@ class TBTS_Frontend {
 								<span><strong>Review</strong>Swipe up for “I know” or down for “Not yet”.</span>
 							</label>
 							<label><input type="radio" name="tbts-play-mode" value="categories">
-								<span><strong>Categories</strong>Sort cards into 3–8 groups and practise missed answers.</span>
+								<span><strong>Categories</strong>Sort cards into 2–8 groups and practise missed answers.</span>
 							</label>
 						</div>
 					</div>
@@ -286,7 +286,7 @@ class TBTS_Frontend {
 								</label>
 								<div class="tbts-cat-toolbar">
 									<label class="tbt-label" data-role="ai-group-wrap">Categories
-										<input type="number" class="tbt-input" data-role="ai-groups" min="3" max="8" value="4">
+										<input type="number" class="tbt-input" data-role="ai-groups" min="2" max="8" value="4">
 									</label>
 									<label class="tbt-label" data-role="ai-count-wrap">Total cards · up to <?php echo (int) $max; ?>
 										<input type="number" class="tbt-input" data-role="ai-count" min="3" max="<?php echo (int) $max; ?>" value="<?php echo min( 12, (int) $max ); ?>">
