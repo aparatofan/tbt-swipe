@@ -17,9 +17,8 @@ class TBTS_Shortcode {
 		add_action( 'wp_enqueue_scripts', array( $this, 'maybe_enqueue' ) );
 		// Late enough to be on a real page load, early enough to send headers.
 		add_action( 'template_redirect', array( $this, 'maybe_nocache' ) );
-		// The deck page opened inside a lesson's iframe: the lesson page has
-		// its own admin bar, and a second one inside the player would sit
-		// over the deck's header.
+		// The deck page inside a lesson's iframe: the lesson page has its own
+		// admin bar, and a second one would sit over the game.
 		add_filter( 'show_admin_bar', array( $this, 'hide_admin_bar_in_embed' ) );
 	}
 
@@ -456,8 +455,9 @@ class TBTS_Shortcode {
 				'learnerName' => $name,
 				'logo'     => esc_url_raw( TBTS_URL . 'assets/img/tbt-logo.png' ),
 				'tree'     => self::hub_tree(),
-				// Inside a lesson's iframe: the summary opens the student's
-				// results and points pages in a new tab, so the lesson stays.
+				// Inside a lesson's iframe: Categories hides its hero, and the
+				// summary opens the student's results and points pages in a
+				// new tab, so the lesson stays.
 				'embed'    => $this->is_embed(),
 				// Baked into the page HTML, so on a stale page this is the
 				// *old* version — which is what makes the handshake in
@@ -480,18 +480,12 @@ class TBTS_Shortcode {
 
 		wp_enqueue_style( 'tbts-launch', TBTS_URL . 'assets/css/launch.css', array(), TBTS_VERSION );
 		wp_enqueue_script( 'tbts-launch', TBTS_URL . 'assets/js/launch.js', array(), TBTS_VERSION, true );
-		wp_localize_script(
-			'tbts-launch',
-			'tbtsLaunch',
-			array(
-				'back' => __( 'Back to the lesson', 'tbt-swipe' ),
-			)
-		);
 	}
 
 	/**
 	 * [tbt_swipe deck="…"]: the lesson's mini header with a Start button,
-	 * which opens the deck page in a full-screen iframe over the lesson.
+	 * which plays the deck inside the lesson: the deck page, in an iframe
+	 * on a panel under the header.
 	 *
 	 * @param string $slug Deck slug from the shortcode.
 	 * @return string

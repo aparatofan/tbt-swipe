@@ -1,5 +1,10 @@
 # Changelog — TBT Swipe
 
+## 1.24.2
+
+- Swipe decks now play inside the lesson. Start opens the game on a white panel under the deck's lesson card, in the page like Matching Game and Drag & Drop, instead of a full-screen layer over the lesson. The "Back to the lesson" bar is gone.
+- In a lesson, Categories hides its blue header (the lesson card already shows the title) and plays straight on the panel; on a phone the ••• menu stays.
+
 ## 1.24.1
 
 - Fixed: Start in a lesson opened an empty player. The lesson's player now loads the deck page with `tbts_embed=1`; plain `embed=1` is WordPress's own oEmbed parameter, and WordPress answered it with the page's preview card instead of the deck.

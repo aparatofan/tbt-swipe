@@ -6,6 +6,7 @@ export async function mount(root,data,record,showResults){
   }
 
 const host=document.createElement('div');
+if((window.tbtsDeck||{}).embed)host.classList.add('embed');
 root.replaceChildren(host);
 root.classList.add('is-scroll');
 root.style.overflowY='auto';
@@ -128,6 +129,18 @@ footer{display:flex;align-items:center;justify-content:space-between;border-top:
  #back button{bottom:2px}
  .copy strong{font-size:1.25em}
  .copy p{margin:2px 0 0}
+}
+/* Inside a lesson (the deck page with tbts_embed=1): the lesson's own card
+   already carries the title, so the blue hero goes, and the game sits
+   straight on the lesson's panel instead of in a card of its own. On a
+   phone the header row stays for its ••• menu. */
+:host(.embed){background:#fff!important;padding:0!important}
+:host(.embed) main{max-height:none}
+:host(.embed) header h1,:host(.embed) header .logo{display:none!important}
+:host(.embed) header{justify-content:flex-end}
+@media(min-width:761px) and (min-height:571px){
+ :host(.embed) header{display:none}
+ :host(.embed) .game{border:0;border-radius:0;box-shadow:none;padding:16px 24px 8px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
