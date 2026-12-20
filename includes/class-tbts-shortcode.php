@@ -9,6 +9,7 @@ class TBTS_Shortcode {
 
 	private static $deck_done     = false;
 	private static $frontend_done = false;
+	private static $launch_done   = false;
 
 	public function __construct() {
 		add_shortcode( 'tbt_swipe', array( $this, 'render' ) );
@@ -16,6 +17,28 @@ class TBTS_Shortcode {
 		add_action( 'wp_enqueue_scripts', array( $this, 'maybe_enqueue' ) );
 		// Late enough to be on a real page load, early enough to send headers.
 		add_action( 'template_redirect', array( $this, 'maybe_nocache' ) );
+		// The deck page opened inside a lesson's iframe: the lesson page has
+		// its own admin bar, and a second one inside the player would sit
+		// over the deck's header.
+		add_filter( 'show_admin_bar', array( $this, 'hide_admin_bar_in_embed' ) );
+	}
+
+	/**
+	 * Is this the deck page loaded by a lesson's launch card (&embed=1)?
+	 *
+	 * @return bool
+	 */
+	private function is_embed() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a display flag, no action taken.
+		return isset( $_GET['embed'] ) && '1' === $_GET['embed'] && $this->is_deck_page();
+	}
+
+	/**
+	 * @param bool $show Whether WordPress would show the admin bar.
+	 * @return bool
+	 */
+	public function hide_admin_bar_in_embed( $show ) {
+		return $show && ! $this->is_embed();
 	}
 
 	/**
@@ -34,7 +57,59 @@ class TBTS_Shortcode {
 		if ( ! $post ) {
 			return false;
 		}
-		return has_shortcode( $post->post_content, 'tbt_swipe' );
+		// [tbt_swipe deck="…"] is a lesson's launch card, not the player:
+		// only a [tbt_swipe] without a deck makes this the deck page.
+		foreach ( self::shortcode_atts_in( $post->post_content ) as $atts ) {
+			if ( empty( $atts['deck'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The attributes of every [tbt_swipe] in some content, wherever it is
+	 * nested (Divi wraps it in its module shortcodes).
+	 *
+	 * @param string $content Post content.
+	 * @return array[] One attribute array per occurrence.
+	 */
+	private static function shortcode_atts_in( $content ) {
+		if ( false === strpos( $content, '[tbt_swipe' ) ) {
+			return array();
+		}
+		preg_match_all( '/' . get_shortcode_regex( array( 'tbt_swipe' ) ) . '/', $content, $matches, PREG_SET_ORDER );
+		$found = array();
+		foreach ( $matches as $m ) {
+			// [[tbt_swipe]] is an escaped, printed-as-text shortcode.
+			if ( '[' === $m[1] && ']' === $m[6] ) {
+				continue;
+			}
+			$atts    = shortcode_parse_atts( $m[3] );
+			$found[] = is_array( $atts ) ? $atts : array();
+		}
+		return $found;
+	}
+
+	/**
+	 * Does the current post hold a lesson launch card?
+	 *
+	 * @return bool
+	 */
+	private function has_launch_card() {
+		if ( ! is_singular() ) {
+			return false;
+		}
+		$post = get_post();
+		if ( ! $post ) {
+			return false;
+		}
+		foreach ( self::shortcode_atts_in( $post->post_content ) as $atts ) {
+			if ( ! empty( $atts['deck'] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -67,6 +142,9 @@ class TBTS_Shortcode {
 	public function maybe_enqueue() {
 		if ( $this->is_deck_page() ) {
 			$this->enqueue();
+		}
+		if ( $this->has_launch_card() ) {
+			self::enqueue_launch();
 		}
 
 		if ( ! is_singular() ) {
@@ -374,6 +452,9 @@ class TBTS_Shortcode {
 				'learnerName' => $name,
 				'logo'     => esc_url_raw( TBTS_URL . 'assets/img/tbt-logo.png' ),
 				'tree'     => self::hub_tree(),
+				// Inside a lesson's iframe: the summary opens the student's
+				// results and points pages in a new tab, so the lesson stays.
+				'embed'    => $this->is_embed(),
 				// Baked into the page HTML, so on a stale page this is the
 				// *old* version — which is what makes the handshake in
 				// deck.js's load() work.
@@ -383,7 +464,83 @@ class TBTS_Shortcode {
 		);
 	}
 
+	/**
+	 * Assets for a lesson's launch card. Idempotent, and also called from
+	 * render() for a page whose content maybe_enqueue() could not see.
+	 */
+	private static function enqueue_launch() {
+		if ( self::$launch_done ) {
+			return;
+		}
+		self::$launch_done = true;
+
+		wp_enqueue_style( 'tbts-launch', TBTS_URL . 'assets/css/launch.css', array(), TBTS_VERSION );
+		wp_enqueue_script( 'tbts-launch', TBTS_URL . 'assets/js/launch.js', array(), TBTS_VERSION, true );
+		wp_localize_script(
+			'tbts-launch',
+			'tbtsLaunch',
+			array(
+				'back' => __( 'Back to the lesson', 'tbt-swipe' ),
+			)
+		);
+	}
+
+	/**
+	 * [tbt_swipe deck="…"]: the lesson's mini header with a Start button,
+	 * which opens the deck page in a full-screen iframe over the lesson.
+	 *
+	 * @param string $slug Deck slug from the shortcode.
+	 * @return string
+	 */
+	private function render_launch( $slug ) {
+		$set = preg_match( '/^[A-Za-z0-9]{12}$/', $slug ) ? TBTS_DB::get_set_by_slug( $slug ) : null;
+		$url = ( $set && 'published' === $set->status ) ? TBTS_DB::deck_url( $set ) : '';
+
+		if ( '' === $url ) {
+			if ( current_user_can( 'edit_posts' ) ) {
+				return '<p class="tbts-launch-notice">' . esc_html__( 'Swipe: this deck isn\'t published or doesn\'t exist.', 'tbt-swipe' ) . '</p>';
+			}
+			return '';
+		}
+
+		self::enqueue_launch();
+
+		$categories = 'categories' === ( $set->play_mode ?? '' );
+		$level      = TBTS_Levels::normalise( $set->level ?? '' );
+		$kicker     = array_filter(
+			array(
+				$level,
+				__( 'Swipe', 'tbt-swipe' ),
+				$categories ? __( 'Categories', 'tbt-swipe' ) : __( 'Review', 'tbt-swipe' ),
+				TBTS_Frontend::card_count_label( count( TBTS_DB::get_cards( (int) $set->id ) ) ),
+			)
+		);
+		$how = $categories
+			? __( 'Drag each card to the correct category or click a choice.', 'tbt-swipe' )
+			: __( 'Swipe up if you know it, down if not yet.', 'tbt-swipe' );
+
+		$src  = add_query_arg( 'embed', '1', $url );
+		$logo = TBTS_URL . 'assets/img/tbt-logo-colour.png';
+
+		return '<div class="tbts-launch" data-src="' . esc_url( $src ) . '" data-title="' . esc_attr( $set->title ) . '">'
+			. '<div class="tbts-launch__text">'
+			. '<p class="tbts-launch__kicker">' . esc_html( implode( ' · ', $kicker ) ) . '</p>'
+			. '<h3 class="tbts-launch__title">' . esc_html( $set->title ) . '</h3>'
+			. '<p class="tbts-launch__how">' . esc_html( $how ) . '</p>'
+			. '<button type="button" class="tbts-launch__start">' . esc_html__( 'Start', 'tbt-swipe' )
+			. '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+			. '</button>'
+			. '</div>'
+			. '<div class="tbts-launch__stack" aria-hidden="true"><i></i><i></i><i><img src="' . esc_url( $logo ) . '" alt=""></i></div>'
+			. '</div>';
+	}
+
 	public function render( $atts ) {
+		$atts = shortcode_atts( array( 'deck' => '' ), $atts, 'tbt_swipe' );
+		if ( '' !== $atts['deck'] ) {
+			return $this->render_launch( (string) $atts['deck'] );
+		}
+
 		// If a cache served the page before maybe_enqueue ran, make sure assets load.
 		$this->enqueue();
 

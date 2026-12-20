@@ -1,0 +1,165 @@
+/* TBT Swipe — a deck's launch card inside a lesson, [tbt_swipe deck="…"].
+   Same family as Matching Game's and Paraphrase's lesson headlines: light
+   blue card, thick coloured top edge (Swipe's is raspberry), small label,
+   title, how-to line, plus a Start button and a small stack of cards.
+   Literal values, as the other tools' headlines use; !important only where
+   Divi styles bare h3 / p / button. */
+
+.tbts-launch {
+  --tbts-edge: #C2185B;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 28px;
+  align-items: center;
+  margin: 0 0 24px;
+  padding: 22px 28px;
+  border: 1px solid #D5E2F5;
+  border-top: 5px solid var(--tbts-edge);
+  border-radius: 22px;
+  background: #E3EEFD;
+  box-shadow: 0 2px 4px rgba(14,42,79,.07), 0 12px 28px rgba(14,42,79,.10);
+  color: #0E2A4F;
+  font-family: Roboto, Arial, sans-serif;
+  text-align: left;
+}
+.tbts-launch *, .tbts-launch *::before, .tbts-launch *::after { box-sizing: border-box; }
+.tbts-launch__text { min-width: 0; }
+
+.tbts-launch .tbts-launch__kicker {
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  color: var(--tbts-edge) !important;
+  font: 400 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  letter-spacing: .1em !important;
+  text-transform: uppercase !important;
+}
+.tbts-launch .tbts-launch__title {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #0E2A4F !important;
+  font: 700 26px/1.25 "Roboto Slab", Georgia, serif !important;
+  letter-spacing: normal !important;
+  text-transform: uppercase !important;
+}
+.tbts-launch .tbts-launch__how {
+  margin: 8px 0 18px !important;
+  padding: 0 !important;
+  color: #4E6689 !important;
+  font: 400 16px/1.55 Roboto, Arial, sans-serif !important;
+}
+
+.tbts-launch .tbts-launch__start {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px;
+  margin: 0 !important;
+  padding: 13px 30px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #0856C9 !important;
+  color: #fff !important;
+  font: 600 15px/1 Roboto, Arial, sans-serif !important;
+  letter-spacing: .08em !important;
+  text-transform: uppercase !important;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(8,86,201,.24), 0 10px 24px rgba(8,86,201,.18) !important;
+}
+.tbts-launch .tbts-launch__start:hover { background: #4B84CE !important; }
+.tbts-launch .tbts-launch__start:focus-visible { outline: 3px solid #0856C9 !important; outline-offset: 3px; }
+.tbts-launch .tbts-launch__start svg { width: 16px; height: 16px; flex: none; }
+
+/* The player's stack in miniature: two card backs and a front card with
+   the TBT logo. */
+.tbts-launch__stack { position: relative; width: 150px; height: 96px; margin-right: 10px; }
+.tbts-launch__stack i {
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(4,30,74,.18);
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.1) 0 6px, rgba(255,255,255,0) 6px 12px),
+    linear-gradient(150deg, #0856C9, #063F94);
+}
+.tbts-launch__stack i:nth-child(1) { transform: translate(10px,12px) rotate(3deg); opacity: .75; }
+.tbts-launch__stack i:nth-child(2) { transform: translate(5px,6px) rotate(-1.5deg); opacity: .88; }
+.tbts-launch__stack i:nth-child(3) {
+  display: grid; place-items: center;
+  background: #EEF4FE;
+  border: 1px solid #D7E4F8;
+}
+.tbts-launch__stack img { width: 36% !important; height: auto !important; margin: 0 !important; display: block; }
+
+@media (max-width: 640px) {
+  .tbts-launch { grid-template-columns: 1fr; padding: 16px; }
+  .tbts-launch__stack { display: none; }
+}
+
+/* For editors only: a deck that is unpublished or missing. */
+.tbts-launch-notice {
+  margin: 0 0 24px !important;
+  padding: 12px 16px !important;
+  border: 1px dashed #C2185B;
+  border-radius: 12px;
+  color: #0E2A4F !important;
+  font: 400 15px/1.5 Roboto, Arial, sans-serif !important;
+}
+
+/* ---------- The player, opened over the lesson ---------- */
+html.tbts-launch-open, html.tbts-launch-open body { overflow: hidden !important; }
+
+.tbts-launch-overlay {
+  position: fixed;
+  inset: 0;
+  /* The deck's own value: below WordPress's admin bar (99999). */
+  z-index: 99990;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+.tbts-launch-overlay__bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid #D5E2F5;
+  background: #fff;
+}
+.tbts-launch-overlay .tbts-launch-overlay__back {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 0 !important;
+  padding: 7px 18px 7px 14px !important;
+  border: 1.5px solid #D5E2F5 !important;
+  border-radius: 999px !important;
+  background: #fff !important;
+  color: #0856C9 !important;
+  font: 600 14px/1.2 Roboto, Arial, sans-serif !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  cursor: pointer;
+}
+.tbts-launch-overlay .tbts-launch-overlay__back:hover { border-color: #0856C9 !important; }
+.tbts-launch-overlay .tbts-launch-overlay__back:focus-visible { outline: 3px solid #0856C9 !important; outline-offset: 2px; }
+.tbts-launch-overlay__back svg { width: 16px; height: 16px; flex: none; }
+.tbts-launch-overlay__title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #0E2A4F;
+  font: 700 16px/1.2 "Roboto Mono", ui-monospace, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+}
+.tbts-launch-overlay__frame {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  margin: 0;
+}

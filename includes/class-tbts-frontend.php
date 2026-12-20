@@ -561,6 +561,16 @@ class TBTS_Frontend {
 								<a class="tbt-btn tbt-btn--ghost tbt-btn--fill" data-role="result-open" href="#" target="_blank" rel="noopener"><?php esc_html_e( 'Open', 'tbt-swipe' ); ?></a>
 							</div>
 							<p class="tbt-help"><?php esc_html_e( 'Anyone with the link can practise — no login needed. The link stays the same when you edit the deck later.', 'tbt-swipe' ); ?></p>
+
+							<?php // APPROVE-AND-SHARE-STANDARD.md §5. ?>
+							<div class="tbt-share-lesson">
+								<label class="tbt-label" for="tbts-fe-share-shortcode"><?php esc_html_e( 'Put it in a lesson', 'tbt-swipe' ); ?></label>
+								<div class="tbt-linkrow">
+									<input type="text" class="tbt-input tbt-input--mono" id="tbts-fe-share-shortcode" data-role="result-shortcode" readonly>
+									<button type="button" class="tbt-btn tbt-btn--ghost" data-role="copy-shortcode"><?php esc_html_e( 'Copy shortcode', 'tbt-swipe' ); ?></button>
+								</div>
+								<p class="tbt-help"><?php esc_html_e( 'Paste it into any page or post, such as a lesson in Divi, and the deck appears there.', 'tbt-swipe' ); ?></p>
+							</div>
 						</div>
 					</div>
 				</div>

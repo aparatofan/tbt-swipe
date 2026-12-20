@@ -64,7 +64,8 @@ function render(){
  if(!guest){
    for(const [id,url] of [['results',links.myResults],['points',links.myPoints]]){
      if(!url||preview)by(id).remove();
-     else by(id).onclick=()=>window.location.assign(url);
+     // Inside a lesson's iframe a new tab keeps the student's place in the lesson.
+     else by(id).onclick=()=>links.embed?window.open(url,'_blank','noopener'):window.location.assign(url);
    }
    if(!by('results')&&!by('points'))view.querySelector('.foot').remove();
  }

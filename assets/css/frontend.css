@@ -477,6 +477,8 @@
 }
 .tbt-qr canvas, .tbt-qr img, .tbt-qr svg { width: 176px; height: 176px; }
 .tbt-share-body { min-width: 0; }
+/* §5 "Put it in a lesson": a second field under the Student link. */
+.tbt-share-lesson { margin-top: 24px; }
 .tbt-linkrow { display: flex; gap: var(--tbt-s3); flex-wrap: wrap; align-items: center; }
 .tbt .tbt-linkrow .tbt-input { flex: 1 1 260px; width: auto !important; }
 .tbt .tbt-input--mono { font-family: var(--tbt-mono) !important; font-size: 14px !important; background-color: var(--tbt-surface) !important; }
