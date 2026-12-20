@@ -1,6 +1,11 @@
 # Changelog — TBT Swipe
 
-## 1.22.7 — unreleased
+## 1.23.0
+
+- Categories decks can have 2 to 8 categories (was 3 to 8); a 2-category deck plays as a top/bottom board.
+- Fixed: the 'add more categories' message is now shown when publishing fails.
+
+## 1.22.7
 
 - Desktop Categories footer hint now also says to press Enter for the next card.
 

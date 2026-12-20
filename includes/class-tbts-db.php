@@ -375,9 +375,9 @@ class TBTS_DB {
 		$labels = array();
 		if ( 'categories' === $mode ) {
 			$input = $extra['categories'] ?? array();
-			$invalid = new WP_Error( 'tbts_invalid_categories', __( 'Choose 3 to 8 distinct categories and assign each card a category.', 'tbt-swipe' ) );
+			$invalid = new WP_Error( 'tbts_invalid_categories', __( 'Choose 2 to 8 distinct categories and assign each card a category.', 'tbt-swipe' ) );
 			if ( ! is_array( $input ) || count( $input ) > 8 ||
-				( 'draft' !== $status && ( count( $input ) < 3 || ! $cards ) ) ) {
+				( 'draft' !== $status && ( count( $input ) < 2 || ! $cards ) ) ) {
 				return $invalid;
 			}
 			$seen = array();

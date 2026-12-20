@@ -436,7 +436,12 @@
 				}
 				if ( before === cards.length && 'published' === status ) return invalid( field, 'Add at least one card to each category before publishing.' );
 			}
-			if ( 'published' === status && seen.size < 3 ) return invalid( addCategory, 'Add at least three categories before publishing.' );
+			if ( 'published' === status && seen.size < 2 ) {
+				// A type="button" never shows a validity tooltip, so say it in the error area.
+				showError( root, 'Add at least two categories before publishing.' );
+				addCategory.focus();
+				return null;
+			}
 			return { labels: labels, cards: cards };
 		}
 
@@ -618,7 +623,7 @@
 				if ( labels.size > 8 ) throw Error( 'This would create ' + labels.size + ' categories. The maximum is 8.' );
 				if ( total + additions.length > limit ) throw Error( 'This would exceed the deck limit of ' + limit + ' cards.' );
 				message( additions.length + ' new cards · ' + skipped + ' duplicates skipped · ' + labels.size + ' categories after import.' +
-					( labels.size < 3 ? ' Add more categories before publishing.' : '' ) );
+					( labels.size < 2 ? ' Add more categories before publishing.' : '' ) );
 				if ( ! additions.length ) return;
 				pending = { before: snapshot(), replace: replace, rows: additions, labels: labels };
 				csv( 'apply' ).hidden = false;
@@ -734,9 +739,9 @@
 				ai( 'topic' ).focus();
 				return;
 			}
-			if ( ! Number.isInteger( n ) || n < 3 || n > 8 || ( task === 'fill' && ! labels.length ) ||
+			if ( ! Number.isInteger( n ) || n < 2 || n > 8 || ( task === 'fill' && ! labels.length ) ||
 				new Set( labels.map( fold ) ).size !== labels.length ) {
-				status.textContent = 'Choose 3 to 8 distinct categories.';
+				status.textContent = 'Choose 2 to 8 distinct categories.';
 				return;
 			}
 			var min = task === 'sort' && labels.length ? 1 : n;
